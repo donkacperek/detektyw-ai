@@ -29,6 +29,7 @@ class OpenAIProvider(AIProvider):
         system_prompt: str,
         user_prompt: str,
         max_output_tokens: int = 700,
+        response_schema: dict[str, Any] | None = None,
     ) -> ProviderText:
         self.validate_prompt_size(system_prompt, user_prompt)
         if not 1 <= max_output_tokens <= 4096:
@@ -46,6 +47,20 @@ class OpenAIProvider(AIProvider):
                 "input": user_prompt,
                 "max_output_tokens": max_output_tokens,
                 "store": False,
+                **(
+                    {
+                        "text": {
+                            "format": {
+                                "type": "json_schema",
+                                "name": "detektyw_interview_response",
+                                "strict": True,
+                                "schema": response_schema,
+                            }
+                        }
+                    }
+                    if response_schema
+                    else {}
+                ),
             },
         )
         text = _openai_output_text(payload)

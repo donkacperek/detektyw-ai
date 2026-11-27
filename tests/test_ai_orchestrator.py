@@ -90,3 +90,50 @@ def test_simulated_provider_works_without_internet_or_api_key():
 
     assert result.provider == "simulated"
     assert "TRYB TESTOWY" in result.text
+
+
+def test_request_budget_caps_preferred_and_fallback_provider_attempts():
+    preferred = StubProvider("openai", [AITransientError("timeout")])
+    fallback = StubProvider("gemini", ["odpowiedź"])
+    orchestrator = AIOrchestrator(
+        preferred,
+        fallback,
+        retry_count=0,
+        base_retry_delay=0,
+    )
+
+    result = asyncio.run(
+        orchestrator.generate_text(
+            system_prompt="Zasady",
+            user_prompt="Pytanie",
+            max_requests=2,
+        )
+    )
+
+    assert preferred.calls == 1
+    assert fallback.calls == 1
+    assert result.request_count == 2
+
+
+def test_request_budget_one_does_not_retry_or_call_fallback():
+    preferred = StubProvider("openai", [AITransientError("timeout")])
+    fallback = StubProvider("gemini", ["nie powinno się pojawić"])
+    orchestrator = AIOrchestrator(
+        preferred,
+        fallback,
+        retry_count=1,
+        base_retry_delay=0,
+    )
+
+    with pytest.raises(AITransientError) as error:
+        asyncio.run(
+            orchestrator.generate_text(
+                system_prompt="Zasady",
+                user_prompt="Pytanie",
+                max_requests=1,
+            )
+        )
+
+    assert preferred.calls == 1
+    assert fallback.calls == 0
+    assert error.value.request_count == 1

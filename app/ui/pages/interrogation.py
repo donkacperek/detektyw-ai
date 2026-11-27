@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from uuid import UUID
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QComboBox,
@@ -19,6 +19,10 @@ from PySide6.QtWidgets import (
 
 from app.ai.settings import AIPreferences, build_ai_orchestrator, get_ai_preferences
 from app.services.interrogations.interview import InterrogationTurn, ask_character
+from app.services.interrogations.conversations import (
+    resume_interrogation,
+    start_new_interrogation,
+)
 from app.services.interrogations.queries import (
     ConversationLine,
     InterrogationView,
@@ -45,7 +49,9 @@ class InterrogationPage(QWidget):
         self.case_id: UUID | None = None
         self.character_id: UUID | None = None
         self.character_kind: str | None = None
+        self.conversation_id: UUID | None = None
         self._busy = False
+        self._view_generation = 0
 
         root = QVBoxLayout(self)
         root.setContentsMargins(36, 18, 36, 24)
@@ -85,6 +91,10 @@ class InterrogationPage(QWidget):
         self.person_role = QLabel("—")
         self.person_role.setObjectName("caseMeta")
         dossier_layout.addWidget(self.person_role)
+        self.person_state = QLabel("REAKCJA  ·  CZEKAM NA PIERWSZE PYTANIE")
+        self.person_state.setObjectName("eyebrow")
+        self.person_state.setWordWrap(True)
+        dossier_layout.addWidget(self.person_state)
         divider = QFrame()
         divider.setObjectName("hairline")
         divider.setFixedHeight(1)
@@ -112,6 +122,16 @@ class InterrogationPage(QWidget):
         self.transcript_count = QLabel("NOWA ROZMOWA")
         self.transcript_count.setObjectName("eyebrow")
         conversation_header.addWidget(self.transcript_count)
+        self.conversation_combo = QComboBox()
+        self.conversation_combo.setObjectName("conversationSelector")
+        self.conversation_combo.setMinimumWidth(245)
+        self.conversation_combo.setAccessibleName("Poprzednie przesłuchania tej postaci")
+        self.conversation_combo.currentIndexChanged.connect(self._conversation_changed)
+        conversation_header.addWidget(self.conversation_combo)
+        self.new_conversation_button = QPushButton("NOWE PRZESŁUCHANIE +")
+        self.new_conversation_button.setObjectName("quietButton")
+        self.new_conversation_button.clicked.connect(self._new_conversation)
+        conversation_header.addWidget(self.new_conversation_button)
         conversation.addLayout(conversation_header)
 
         self.transcript_scroll = QScrollArea()
@@ -172,28 +192,108 @@ class InterrogationPage(QWidget):
         case_id: UUID,
         character_id: UUID,
         character_kind: str,
+        conversation_id: UUID | None = None,
     ) -> None:
+        self._view_generation += 1
+        self._busy = False
         self.case_id = case_id
         self.character_id = character_id
         self.character_kind = character_kind
+        self.conversation_id = conversation_id
         self.person_name.setText("Wczytywanie akt…")
         self.person_bio.setText("Pobieram lokalnie zapisane akta rozmowy.")
         self.send_button.setEnabled(False)
+        self.question_input.setEnabled(False)
+        self.new_conversation_button.setEnabled(False)
+        self.conversation_combo.setEnabled(False)
+        generation = self._view_generation
         self.async_runner.submit(
-            lambda: (
-                get_interrogation_view(case_id, character_id, character_kind),
-                get_ai_preferences(),
-            ),
-            self._show_interview,
-            self._load_failed,
+            lambda: self._load_pair(case_id, character_id, character_kind, conversation_id),
+            lambda result: self._show_if_current(generation, result),
+            lambda message: self._load_failed_if_current(generation, message),
+        )
+
+    @staticmethod
+    def _load_pair(
+        case_id: UUID,
+        character_id: UUID,
+        character_kind: str,
+        conversation_id: UUID | None,
+    ) -> tuple[InterrogationView, AIPreferences]:
+        return (
+            get_interrogation_view(case_id, character_id, character_kind, conversation_id),
+            get_ai_preferences(),
+        )
+
+    def _show_if_current(
+        self, generation: int, result: tuple[InterrogationView, AIPreferences]
+    ) -> None:
+        if generation == self._view_generation:
+            self._show_interview(result)
+
+    def _load_failed_if_current(self, generation: int, message: str) -> None:
+        if generation == self._view_generation:
+            self._load_failed(message)
+
+    def _conversation_changed(self, index: int) -> None:
+        if index < 0 or self.case_id is None or self.character_id is None or self.character_kind is None:
+            return
+        conversation_id = self.conversation_combo.itemData(index)
+        if conversation_id is None or conversation_id == self.conversation_id:
+            return
+        self._view_generation += 1
+        generation = self._view_generation
+        self._busy = False
+        self.send_button.setEnabled(False)
+        case_id, character_id, kind = self.case_id, self.character_id, self.character_kind
+
+        def load_selected() -> tuple[InterrogationView, AIPreferences]:
+            view = get_interrogation_view(case_id, character_id, kind, conversation_id)
+            if view.can_continue and view.conversation_status == "paused":
+                resume_interrogation(
+                    case_id=case_id,
+                    character_id=character_id,
+                    kind=kind,
+                    conversation_id=conversation_id,
+                )
+                view = get_interrogation_view(case_id, character_id, kind, conversation_id)
+            return view, get_ai_preferences()
+
+        self.async_runner.submit(
+            load_selected,
+            lambda result: self._show_if_current(generation, result),
+            lambda message: self._load_failed_if_current(generation, message),
+        )
+
+    def _new_conversation(self) -> None:
+        if self.case_id is None or self.character_id is None or self.character_kind is None:
+            return
+        self._view_generation += 1
+        generation = self._view_generation
+        case_id, character_id, kind = self.case_id, self.character_id, self.character_kind
+        self.new_conversation_button.setEnabled(False)
+        self.send_button.setEnabled(False)
+
+        def create_and_load() -> tuple[InterrogationView, AIPreferences]:
+            conversation_id = start_new_interrogation(case_id, character_id, kind)
+            return self._load_pair(case_id, character_id, kind, conversation_id)
+
+        self.async_runner.submit(
+            create_and_load,
+            lambda result: self._show_if_current(generation, result),
+            lambda message: self._load_failed_if_current(generation, message),
         )
 
     def _show_interview(self, result: tuple[InterrogationView, AIPreferences]) -> None:
         view, preferences = result
+        self.conversation_id = view.conversation_id
         self.portrait.set_identity(view.character_name, view.kind)
         self.person_name.setText(view.character_name)
         role = "Podejrzany" if view.kind == "suspect" else "Świadek"
         self.person_role.setText(f"{role.upper()}  ·  {view.occupation}")
+        from app.services.interrogations.state import state_label
+
+        self.person_state.setText(f"REAKCJA  ·  {state_label(view.conversation_state).upper()}")
         self.person_bio.setText(view.biography)
         provider_label = PROVIDER_LABELS.get(preferences.preferred_provider, preferences.preferred_provider)
         if preferences.preferred_provider == "simulated":
@@ -205,7 +305,7 @@ class InterrogationPage(QWidget):
             self.privacy_notice.setProperty("mode", "online")
             self.privacy_notice.setText(
                 f"TRYB ONLINE  ·  {provider_label.upper()}\n"
-                "Pytanie, profil tej osoby, wybrany dowód i do 10 ostatnich wypowiedzi trafią do dostawcy. "
+                "Pytanie, profil tej osoby, pokazane dowody, jej pamięć i do 12 ostatnich wypowiedzi trafią do dostawcy. "
                 "Pozostałe akta i postępy pozostają lokalnie."
             )
         self.privacy_notice.style().unpolish(self.privacy_notice)
@@ -215,8 +315,23 @@ class InterrogationPage(QWidget):
         self.evidence_combo.addItem("Nie pokazuj dowodu", None)
         for evidence in view.evidence:
             self.evidence_combo.addItem(f"{evidence.code}  ·  {evidence.name}", evidence.code)
+        blocker = QSignalBlocker(self.conversation_combo)
+        self.conversation_combo.clear()
+        for item in view.conversations:
+            status = {"active": "W TOKU", "paused": "WZNÓW", "closed": "ARCHIWUM"}[item.status]
+            self.conversation_combo.addItem(f"{item.label}  ·  {status}", item.id)
+        if not view.conversations:
+            self.conversation_combo.addItem("Brak wcześniejszych przesłuchań", None)
+        if view.conversation_id is not None:
+            selected = self.conversation_combo.findData(view.conversation_id)
+            if selected >= 0:
+                self.conversation_combo.setCurrentIndex(selected)
+        del blocker
+        self.conversation_combo.setEnabled(bool(view.conversations))
         self._render_history(view.history, view.character_name)
-        self.send_button.setEnabled(True)
+        self.new_conversation_button.setEnabled(view.can_start_new)
+        self.send_button.setEnabled(view.can_continue and view.conversation_id is not None)
+        self.question_input.setEnabled(view.can_continue and view.conversation_id is not None)
 
     def _render_history(self, history: tuple[ConversationLine, ...], character_name: str) -> None:
         self._clear_transcript()
@@ -271,6 +386,9 @@ class InterrogationPage(QWidget):
         if self._busy or self.case_id is None or self.character_id is None or self.character_kind is None:
             return
         question = self.question_input.toPlainText().strip()
+        if self.conversation_id is None:
+            self.send_status.setText("Utwórz najpierw nowe przesłuchanie.")
+            return
         if not question:
             self.send_status.setText("Wpisz pytanie przed wysłaniem.")
             return
@@ -283,6 +401,8 @@ class InterrogationPage(QWidget):
         case_id = self.case_id
         character_id = self.character_id
         character_kind = self.character_kind
+        conversation_id = self.conversation_id
+        generation = self._view_generation
         self._busy = True
         self.send_button.setEnabled(False)
         self.send_button.setText("CZEKAJ…")
@@ -298,10 +418,23 @@ class InterrogationPage(QWidget):
                     question=question,
                     presented_evidence_code=evidence_code,
                     orchestrator=orchestrator,
+                    interrogation_id=conversation_id,
                 )
             )
 
-        self.async_runner.submit(ask, self._turn_saved, self._send_failed)
+        self.async_runner.submit(
+            ask,
+            lambda turn: self._turn_saved_if_current(generation, turn),
+            lambda message: self._send_failed_if_current(generation, message),
+        )
+
+    def _turn_saved_if_current(self, generation: int, turn: InterrogationTurn) -> None:
+        if generation == self._view_generation:
+            self._turn_saved(turn)
+
+    def _send_failed_if_current(self, generation: int, message: str) -> None:
+        if generation == self._view_generation:
+            self._send_failed(message)
 
     def _turn_saved(self, turn: InterrogationTurn) -> None:
         self._busy = False
@@ -322,17 +455,20 @@ class InterrogationPage(QWidget):
         self.turn_saved.emit()
         case_id, character_id, character_kind = self.case_id, self.character_id, self.character_kind
         if case_id and character_id and character_kind:
+            self.conversation_id = turn.interrogation_id
+            self._view_generation += 1
+            generation = self._view_generation
             self.async_runner.submit(
-                lambda: (
-                    get_interrogation_view(case_id, character_id, character_kind),
-                    get_ai_preferences(),
+                lambda: self._load_pair(
+                    case_id, character_id, character_kind, turn.interrogation_id
                 ),
-                self._show_interview,
-                self._load_failed,
+                lambda result: self._show_if_current(generation, result),
+                lambda message: self._load_failed_if_current(generation, message),
             )
 
     def _load_failed(self, message: str) -> None:
-        self.send_button.setEnabled(True)
+        self.send_button.setEnabled(self.conversation_id is not None)
+        self.new_conversation_button.setEnabled(True)
         self.send_status.setText(message)
         self.send_status.setObjectName("statusBad")
         self.send_status.style().unpolish(self.send_status)

@@ -17,10 +17,21 @@ class AIRequestError(AIError):
 class AIResponseError(AIError):
     """The provider returned a response the application cannot use."""
 
+    def __init__(self, user_message: str, *, retryable: bool = False) -> None:
+        super().__init__(user_message)
+        self.retryable = retryable
+
 
 class AITransientError(AIError):
     """A timeout, network outage, rate limit, or provider server failure."""
 
-    def __init__(self, message: str, retry_after: float | None = None) -> None:
+    def __init__(
+        self,
+        message: str,
+        retry_after: float | None = None,
+        *,
+        request_count: int = 0,
+    ) -> None:
         super().__init__(message)
         self.retry_after = retry_after
+        self.request_count = max(0, request_count)

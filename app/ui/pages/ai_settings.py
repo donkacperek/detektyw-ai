@@ -37,6 +37,11 @@ PAID_PROVIDERS: tuple[tuple[str, str], ...] = (
     ("OpenAI", "openai"),
     ("Google Gemini", "gemini"),
 )
+DEFAULT_MODELS = {
+    "openai": "gpt-4.1-mini",
+    "gemini": "gemini-3.5-flash-lite",
+    "simulated": "offline-simulator",
+}
 
 
 class AISettingsPage(QWidget):
@@ -110,8 +115,9 @@ class AISettingsPage(QWidget):
 
         privacy = QLabel(
             "Przesłuchanie online wysyła do wybranego dostawcy pytanie, profil przesłuchiwanej osoby, "
-            "wybrany dowód i do 10 ostatnich wiadomości. Pozostałe akta, notatki i postępy zostają lokalnie. "
-            "Klucz API pozostaje w systemowym magazynie Windows, poza PostgreSQL. Symulator działa offline."
+            "wybrany dowód, pamięć tej postaci i do 12 ostatnich wiadomości. Pozostałe akta, notatki i postępy zostają lokalnie. "
+            "Klucz API pozostaje w systemowym magazynie Windows, poza PostgreSQL. Symulator jest wyłącznie "
+            "trybem testowym i nie prowadzi prawdziwych rozmów."
         )
         privacy.setObjectName("privacySettingsNote")
         privacy.setWordWrap(True)
@@ -139,7 +145,7 @@ class AISettingsPage(QWidget):
         fallback_row.addWidget(self.fallback_models_button)
         fallback_form.addRow("Dostawca i model", fallback_row)
 
-        limits_panel = self._panel(root, "Limity odpowiedzi")
+        limits_panel = self._panel(root, "Limity rozmowy")
         limits_form = QFormLayout()
         limits_panel.addLayout(limits_form)
         self.token_limit = QSpinBox()
@@ -147,6 +153,10 @@ class AISettingsPage(QWidget):
         self.token_limit.setSingleStep(100)
         self.token_limit.setSuffix(" tokenów")
         limits_form.addRow("Maksymalna długość odpowiedzi", self.token_limit)
+        self.request_limit = QSpinBox()
+        self.request_limit.setRange(1, 500)
+        self.request_limit.setSuffix(" zapytań")
+        limits_form.addRow("Maksymalne zapytania na rozmowę", self.request_limit)
         footer = QHBoxLayout()
         footer.addStretch(1)
         self.save_settings_button = QPushButton("Zapisz ustawienia AI")
@@ -191,6 +201,7 @@ class AISettingsPage(QWidget):
                 self.fallback_provider.setCurrentIndex(fallback_index)
         self.fallback_model.setCurrentText(preferences.fallback_model or "")
         self.token_limit.setValue(preferences.max_output_tokens)
+        self.request_limit.setValue(preferences.max_requests_per_interrogation)
         self._provider_changed()
         self._refresh_key_status()
 
@@ -199,14 +210,18 @@ class AISettingsPage(QWidget):
         if provider != self._last_provider:
             self.key_input.clear()
             self._last_provider = provider
+            model = DEFAULT_MODELS[provider]
+            self.model_combo.clear()
+            self.model_combo.addItem(model)
+            self.model_combo.setCurrentText(model)
         requires_key = provider != "simulated"
         for widget in (self.key_input, self.save_key_button, self.delete_key_button, self.test_button):
             widget.setEnabled(requires_key)
         self.model_button.setEnabled(True)
         if not requires_key:
-            self.key_status.setText("Tryb offline — nie jest potrzebny klucz API.")
+            self.key_status.setText("Tryb testowy offline — nie generuje dialogów.")
             if not self.model_combo.currentText():
-                self.model_combo.addItem("offline-simulator")
+                self.model_combo.addItem(DEFAULT_MODELS["simulated"])
             self.model_combo.setCurrentText("offline-simulator")
         else:
             self._refresh_key_status()
@@ -251,7 +266,7 @@ class AISettingsPage(QWidget):
     def _refresh_key_status(self) -> None:
         provider = self._provider_code()
         if provider == "simulated":
-            self.key_status.setText("Tryb offline — nie jest potrzebny klucz API.")
+            self.key_status.setText("Tryb testowy offline — nie generuje dialogów.")
             return
         try:
             present = bool(get_api_key(provider))
@@ -333,6 +348,7 @@ class AISettingsPage(QWidget):
                 if self.fallback_enabled.isChecked()
                 else None,
                 max_output_tokens=self.token_limit.value(),
+                max_requests_per_interrogation=self.request_limit.value(),
             )
         except ValidationError as exc:
             self.connection_status.setText(str(exc.errors()[0].get("msg", "Nieprawidłowe ustawienia.")))

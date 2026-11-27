@@ -11,8 +11,10 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     Uuid,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -52,10 +54,35 @@ class Interrogation(UUIDPrimaryKey, TimestampMixin, Base):
         ),
         CheckConstraint("status IN ('active', 'paused', 'closed')", name="valid_status"),
         Index("ix_interrogations_case_started", "case_id", "started_at"),
+        Index(
+            "ix_interrogations_session_person",
+            "investigation_session_id",
+            "suspect_id",
+            "witness_id",
+            "status",
+        ),
+        Index(
+            "uq_active_interrogation_session_suspect",
+            "investigation_session_id",
+            "suspect_id",
+            unique=True,
+            postgresql_where=text("status = 'active' AND suspect_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_active_interrogation_session_witness",
+            "investigation_session_id",
+            "witness_id",
+            unique=True,
+            postgresql_where=text("status = 'active' AND witness_id IS NOT NULL"),
+        ),
     )
 
     case_id: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("cases.id"), nullable=False
+    )
+    investigation_session_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("investigation_sessions.id", name="fk_interrogations_session_id"),
     )
     witness_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("witnesses.id"))
     suspect_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("suspects.id"))
@@ -63,8 +90,43 @@ class Interrogation(UUIDPrimaryKey, TimestampMixin, Base):
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_activity_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
     context_snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+
+
+class CharacterMemory(UUIDPrimaryKey, TimestampMixin, Base):
+    """Durable, case-scoped memory; it cannot cross characters or cases."""
+
+    __tablename__ = "character_memories"
+    __table_args__ = (
+        CheckConstraint(
+            "(witness_id IS NOT NULL AND suspect_id IS NULL) OR "
+            "(witness_id IS NULL AND suspect_id IS NOT NULL)",
+            name="exactly_one_character",
+        ),
+        UniqueConstraint("case_id", "witness_id", name="uq_character_memory_case_witness"),
+        UniqueConstraint("case_id", "suspect_id", name="uq_character_memory_case_suspect"),
+        Index("ix_character_memories_case_updated", "case_id", "updated_at"),
+    )
+
+    case_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("cases.id"), nullable=False
+    )
+    witness_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("witnesses.id")
+    )
+    suspect_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("suspects.id")
+    )
+    memory_data: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+        server_default=text("'{}'::jsonb"),
+    )
 
 
 class Message(UUIDPrimaryKey, TimestampMixin, Base):
@@ -73,12 +135,17 @@ class Message(UUIDPrimaryKey, TimestampMixin, Base):
         CheckConstraint(
             "speaker IN ('detective', 'character', 'system')", name="valid_speaker"
         ),
+        CheckConstraint("sequence_no > 0", name="positive_sequence"),
+        UniqueConstraint(
+            "interrogation_id", "sequence_no", name="uq_messages_interrogation_sequence"
+        ),
         Index("ix_messages_interrogation_created", "interrogation_id", "created_at"),
     )
 
     interrogation_id: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("interrogations.id"), nullable=False
     )
+    sequence_no: Mapped[int] = mapped_column(Integer, nullable=False)
     speaker: Mapped[str] = mapped_column(String(20), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     evidence_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("evidence.id"))

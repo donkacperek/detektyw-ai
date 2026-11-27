@@ -1,6 +1,6 @@
 # AI DETEKTYW
 
-Lokalna aplikacja detektywistyczna dla Windows 11. Akta i postęp są przechowywane na tym komputerze w PostgreSQL uruchomionym przez Docker Desktop. Po wybraniu dostawcy i zapisaniu klucza API pytania online trafiają do tego dostawcy wraz z profilem rozmówcy, przedstawionym dowodem i maksymalnie 10 ostatnimi wiadomościami. Aplikacja pokazuje tę informację w widoku przesłuchania i nie pyta ponownie o zgodę przy każdym pytaniu.
+Lokalna aplikacja detektywistyczna dla Windows 11. Akta i postęp są przechowywane na tym komputerze w PostgreSQL uruchomionym przez Docker Desktop. Po wybraniu dostawcy pytania online trafiają do niego wraz z profilem postaci, jej dozwoloną wiedzą i sekretami, pokazanymi dowodami, maksymalnie 12 ostatnimi wiadomościami oraz krótką pamięcią wcześniejszych przesłuchań tej samej postaci. Aplikacja pokazuje tę informację w widoku przesłuchania.
 
 ## Widoki śledztwa
 
@@ -11,6 +11,14 @@ Lokalna aplikacja detektywistyczna dla Windows 11. Akta i postęp są przechowyw
 - Dziennik detektywa z edytowalnymi wpisami oraz powiązaniami z dowodami.
 
 Zdjęcia i kroje pisma są dołączone lokalnie. Ich źródła i licencje znajdują się w `app/ui/assets/CREDITS.md`.
+
+## Przesłuchania AI
+
+- Każde przesłuchanie jest osobną, wznawialną rozmową przypisaną do sprawy i postaci. Historia oraz pamięć postaci są zapisywane lokalnie.
+- Model otrzymuje tylko fakty i kłamstwa przypisane przesłuchiwanej postaci. Prawda sprawy i prywatne rozmowy innych osób nie są przekazywane w całości.
+- Klucze faktów i dowodów w odpowiedzi są ograniczane do bieżącego kontekstu. Niepoprawna odpowiedź nie trafia do protokołu; aplikacja może wykonać jedną ograniczoną próbę korekty.
+- Limit zapytań i długość odpowiedzi ustawia się w panelu AI. Klucze API są przechowywane w systemowym magazynie poświadczeń Windows.
+- Symulator offline jest wyłącznie trybem testowym; nie udaje prawdziwej rozmowy z postacią.
 
 ## Wymagania
 

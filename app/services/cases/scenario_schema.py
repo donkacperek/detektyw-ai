@@ -31,6 +31,11 @@ class CharacterSpec(StrictModel):
     key: Key = Field(min_length=1)
     kind: Literal["suspect", "witness"]
     full_name: str = Field(min_length=1, max_length=160)
+    # These optional profile fields keep older locked scenarios readable while
+    # allowing new cases to state Polish grammatical gender and address rules.
+    gender: Literal["female", "male", "nonbinary", "unspecified"] = "unspecified"
+    formality: Literal["formal", "neutral", "informal"] = "formal"
+    address_style: Literal["pan_pani", "first_name", "ty"] = "pan_pani"
     age: int | None = Field(default=None, ge=0, le=130)
     occupation: str = Field(min_length=1, max_length=160)
     biography: str = Field(min_length=1)

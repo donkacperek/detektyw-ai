@@ -46,21 +46,34 @@ def test_main_window_loads_and_reports_database_connection():
                 occupation="Konserwatorka",
                 biography="Pracuje w muzeum.",
                 kind="witness",
+                gender="female",
                 evidence=(),
                 history=(),
+                conversation_id=None,
+                conversation_status=None,
+                conversations=(),
+                can_continue=False,
+                can_start_new=True,
+                conversation_state={
+                    "trust": 0.5,
+                    "stress": 0.2,
+                    "cooperation": 0.5,
+                    "frustration": 0.0,
+                },
             ),
             AIPreferences(preferred_provider="openai", preferred_model="gpt-test"),
         )
     )
     assert not hasattr(window.interrogation, "external_consent")
     assert "TRYB ONLINE" in window.interrogation.privacy_notice.text()
-    assert "do 10 ostatnich" in window.interrogation.privacy_notice.text()
+    assert "do 12 ostatnich" in window.interrogation.privacy_notice.text()
 
     window.nav_ai.click()
     QTimer.singleShot(250, event_loop.quit)
     event_loop.exec()
     assert window.pages.currentIndex() == 3
     assert window.ai_settings.provider_combo.currentData() == get_ai_preferences().preferred_provider
+    assert window.ai_settings.request_limit.value() == get_ai_preferences().max_requests_per_interrogation
 
     window._open_timeline(case_id)
     QTimer.singleShot(300, event_loop.quit)

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import logging
 import re
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -16,6 +17,9 @@ from app.ai.errors import (
     AIResponseError,
     AITransientError,
 )
+
+
+logger = logging.getLogger("app.ai")
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,15 +77,35 @@ class AIProvider(ABC):
                         method, url, headers=headers, json=json_body
                     )
         except (httpx.TimeoutException, httpx.NetworkError) as exc:
+            logger.warning(
+                "AI provider request failed; provider=%s failure=%s",
+                self.provider_id,
+                type(exc).__name__,
+            )
             raise AITransientError("Dostawca AI jest chwilowo nieosiągalny.") from exc
         except httpx.HTTPError as exc:
+            logger.error(
+                "AI provider transport failed; provider=%s failure=%s",
+                self.provider_id,
+                type(exc).__name__,
+            )
             raise AIRequestError("Nie udało się wysłać żądania do dostawcy AI.") from exc
 
         if response.is_error:
+            logger.warning(
+                "AI provider rejected request; provider=%s status=%s",
+                self.provider_id,
+                response.status_code,
+            )
             self._raise_provider_error(response)
         try:
             payload = response.json()
         except ValueError as exc:
+            logger.warning(
+                "AI provider returned invalid JSON; provider=%s status=%s",
+                self.provider_id,
+                response.status_code,
+            )
             raise AIResponseError("Dostawca AI zwrócił nieczytelną odpowiedź.") from exc
         if not isinstance(payload, dict):
             raise AIResponseError("Dostawca AI zwrócił nieobsługiwany format odpowiedzi.")
@@ -102,7 +126,9 @@ class AIProvider(ABC):
             pass
 
         if status in (401, 403):
-            raise AIConfigurationError("Dostawca odrzucił klucz API lub uprawnienia.")
+            if status == 401:
+                raise AIConfigurationError("Dostawca odrzucił klucz API (HTTP 401).")
+            raise AIConfigurationError("Dostawca odrzucił uprawnienia klucza API (HTTP 403).")
         if status == 429:
             billing_codes = {
                 "insufficient_quota",
@@ -152,6 +178,7 @@ class AIProvider(ABC):
         system_prompt: str,
         user_prompt: str,
         max_output_tokens: int = 700,
+        response_schema: dict[str, Any] | None = None,
     ) -> ProviderText:
         raise NotImplementedError
 

@@ -11,6 +11,7 @@ from app.database.models.cases import (
 )
 from app.database.models.investigation import (
     CaseSolution,
+    CharacterMemory,
     DetectiveNote,
     Hypothesis,
     InvestigationSession,
@@ -23,6 +24,7 @@ __all__ = [
     "Achievement",
     "CaseRecord",
     "CaseScenario",
+    "CharacterMemory",
     "CaseSolution",
     "DetectiveNote",
     "DetectiveProfile",

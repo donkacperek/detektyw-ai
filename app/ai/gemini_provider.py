@@ -37,6 +37,7 @@ class GeminiProvider(AIProvider):
         system_prompt: str,
         user_prompt: str,
         max_output_tokens: int = 700,
+        response_schema: dict[str, Any] | None = None,
     ) -> ProviderText:
         self.validate_prompt_size(system_prompt, user_prompt)
         if not 1 <= max_output_tokens <= 4096:
@@ -52,8 +53,19 @@ class GeminiProvider(AIProvider):
                 "model": self.model,
                 "system_instruction": system_prompt,
                 "input": user_prompt,
-                "max_output_tokens": max_output_tokens,
+                "generation_config": {"max_output_tokens": max_output_tokens},
                 "store": False,
+                **(
+                    {
+                        "response_format": {
+                            "type": "text",
+                            "mime_type": "application/json",
+                            "schema": response_schema,
+                        }
+                    }
+                    if response_schema
+                    else {}
+                ),
             },
         )
         text = _gemini_output_text(payload)

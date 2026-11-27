@@ -1,7 +1,11 @@
 from collections.abc import Callable
+import logging
 from typing import Any
 
 from PySide6.QtCore import QObject, QThread, Signal, Slot
+
+
+logger = logging.getLogger("app.ui.worker")
 
 
 class TaskThread(QThread):
@@ -18,6 +22,8 @@ class TaskThread(QThread):
             self.result.emit(self.function())
         except Exception as exc:
             safe_message = getattr(exc, "user_message", None)
+            # Never log exception text: HTTP exceptions can include request data.
+            logger.error("Background task failed; exception=%s", type(exc).__name__)
             self.error.emit(safe_message or type(exc).__name__)
 
 

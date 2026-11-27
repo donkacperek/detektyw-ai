@@ -1,5 +1,6 @@
 import json
 import re
+from typing import Any
 
 from app.ai.base import AIProvider, ProviderText
 
@@ -21,6 +22,7 @@ class SimulatedProvider(AIProvider):
         system_prompt: str,
         user_prompt: str,
         max_output_tokens: int = 700,
+        response_schema: dict[str, Any] | None = None,
     ) -> ProviderText:
         self.validate_prompt_size(system_prompt, user_prompt)
         if system_prompt.startswith("AI_DETEKTYW_INTERVIEW_DECISION_V1"):

@@ -18,6 +18,9 @@ def test_openai_responses_api_parsing_and_non_stored_request():
         body = json.loads(request.content)
         assert body["store"] is False
         assert body["max_output_tokens"] == 123
+        assert body["text"]["format"]["type"] == "json_schema"
+        assert body["text"]["format"]["strict"] is True
+        assert body["text"]["format"]["schema"]["type"] == "object"
         return httpx.Response(
             200,
             json={
@@ -39,6 +42,7 @@ def test_openai_responses_api_parsing_and_non_stored_request():
                 system_prompt="Zasady postaci.",
                 user_prompt="Pytanie gracza.",
                 max_output_tokens=123,
+                response_schema={"type": "object", "properties": {"message": {"type": "string"}}},
             )
 
     result = asyncio.run(run())
@@ -55,6 +59,9 @@ def test_gemini_interactions_api_parsing_and_non_stored_request():
         body = json.loads(request.content)
         assert body["store"] is False
         assert body["system_instruction"] == "Zasady postaci."
+        assert body["generation_config"]["max_output_tokens"] == 123
+        assert body["response_format"]["mime_type"] == "application/json"
+        assert body["response_format"]["schema"]["type"] == "object"
         return httpx.Response(
             200,
             json={
@@ -70,7 +77,10 @@ def test_gemini_interactions_api_parsing_and_non_stored_request():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
             provider = GeminiProvider(api_key="test-key-not-real", model="test-gemini", client=client)
             return await provider.generate_text(
-                system_prompt="Zasady postaci.", user_prompt="Pytanie gracza."
+                system_prompt="Zasady postaci.",
+                user_prompt="Pytanie gracza.",
+                max_output_tokens=123,
+                response_schema={"type": "object", "properties": {"message": {"type": "string"}}},
             )
 
     result = asyncio.run(run())
@@ -90,7 +100,7 @@ def test_bad_credentials_are_not_classified_as_transient():
             provider = OpenAIProvider(api_key="test-key-not-real", model="test-model", client=client)
             return await provider.list_models()
 
-    with pytest.raises(AIConfigurationError):
+    with pytest.raises(AIConfigurationError, match="HTTP 401"):
         asyncio.run(run())
 
 
