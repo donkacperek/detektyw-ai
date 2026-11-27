@@ -1,0 +1,19 @@
+# Local secrets and Python environments
+.env
+.venv/
+venv/
+
+# Python generated files
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Build output and local logs
+build/
+dist/
+*.log
+
+# Local database backups
+backups/

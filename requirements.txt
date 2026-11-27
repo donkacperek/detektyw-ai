@@ -1,0 +1,10 @@
+PySide6>=6.12,<6.13
+SQLAlchemy>=2.0,<3
+alembic>=1.14,<2
+psycopg[binary]>=3.2,<4
+pydantic>=2.10,<3
+pydantic-settings>=2.7,<3
+httpx>=0.28,<1
+keyring>=25,<27
+pytest>=8,<10
+PyInstaller>=6.10,<7

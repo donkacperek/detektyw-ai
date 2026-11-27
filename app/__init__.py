@@ -1,0 +1,1 @@
+"""AI DETEKTYW desktop application."""

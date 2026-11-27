@@ -1,0 +1,157 @@
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    Uuid,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.database.base import Base, TimestampMixin, UUIDPrimaryKey
+
+
+class InvestigationSession(UUIDPrimaryKey, TimestampMixin, Base):
+    __tablename__ = "investigation_sessions"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('active', 'paused', 'submitted', 'completed')", name="valid_status"
+        ),
+        Index("ix_investigation_sessions_case_updated", "case_id", "updated_at"),
+    )
+
+    case_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("cases.id"), nullable=False
+    )
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    last_activity_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
+    board_layout: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+
+
+class Interrogation(UUIDPrimaryKey, TimestampMixin, Base):
+    __tablename__ = "interrogations"
+    __table_args__ = (
+        CheckConstraint(
+            "(witness_id IS NOT NULL AND suspect_id IS NULL) OR "
+            "(witness_id IS NULL AND suspect_id IS NOT NULL)",
+            name="exactly_one_interviewee",
+        ),
+        CheckConstraint("status IN ('active', 'paused', 'closed')", name="valid_status"),
+        Index("ix_interrogations_case_started", "case_id", "started_at"),
+    )
+
+    case_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("cases.id"), nullable=False
+    )
+    witness_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("witnesses.id"))
+    suspect_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("suspects.id"))
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
+    context_snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+
+
+class Message(UUIDPrimaryKey, TimestampMixin, Base):
+    __tablename__ = "messages"
+    __table_args__ = (
+        CheckConstraint(
+            "speaker IN ('detective', 'character', 'system')", name="valid_speaker"
+        ),
+        Index("ix_messages_interrogation_created", "interrogation_id", "created_at"),
+    )
+
+    interrogation_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("interrogations.id"), nullable=False
+    )
+    speaker: Mapped[str] = mapped_column(String(20), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    evidence_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("evidence.id"))
+    model_metadata: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+
+
+class DetectiveNote(UUIDPrimaryKey, TimestampMixin, Base):
+    __tablename__ = "detective_notes"
+    __table_args__ = (
+        CheckConstraint(
+            "note_type IN ('note', 'discovery', 'contradiction', 'question')",
+            name="valid_note_type",
+        ),
+        Index("ix_detective_notes_case_created", "case_id", "created_at"),
+    )
+
+    case_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("cases.id"), nullable=False
+    )
+    session_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("investigation_sessions.id")
+    )
+    title: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    note_type: Mapped[str] = mapped_column(String(30), nullable=False, default="note")
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    linked_entity_ids: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
+
+
+class Hypothesis(UUIDPrimaryKey, TimestampMixin, Base):
+    __tablename__ = "hypotheses"
+    __table_args__ = (
+        CheckConstraint("confidence BETWEEN 0 AND 1", name="confidence_range"),
+        CheckConstraint(
+            "status IN ('open', 'supported', 'rejected')", name="valid_status"
+        ),
+        Index("ix_hypotheses_case_status", "case_id", "status"),
+    )
+
+    case_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("cases.id"), nullable=False
+    )
+    session_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("investigation_sessions.id")
+    )
+    suspect_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("suspects.id"))
+    statement: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="open")
+    confidence: Mapped[float] = mapped_column(Float, nullable=False, default=0.5)
+    evidence_ids: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
+
+
+class CaseSolution(UUIDPrimaryKey, TimestampMixin, Base):
+    __tablename__ = "case_solutions"
+    __table_args__ = (
+        CheckConstraint("score BETWEEN 0 AND 100", name="score_range"),
+        Index("ix_case_solutions_case_submitted", "case_id", "submitted_at"),
+    )
+
+    case_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("cases.id"), nullable=False
+    )
+    session_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("investigation_sessions.id")
+    )
+    chosen_suspect_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("suspects.id")
+    )
+    motive: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    event_reconstruction: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    evidence_ids: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
+    contradictions_explained: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict
+    )
+    score_breakdown: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    score: Mapped[int | None] = mapped_column(Integer)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
