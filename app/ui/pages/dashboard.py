@@ -104,7 +104,7 @@ class DashboardPage(QWidget):
 
         art_frame = QFrame()
         art_frame.setObjectName("heroArtFrame")
-        self.art = CaseArtwork(art_frame)
+        self.art = CaseArtwork(art_frame, image_name="noir-typewriter.jpg")
         self.art.setMinimumWidth(275)
         art_layout = QVBoxLayout(art_frame)
         art_layout.setContentsMargins(0, 0, 0, 0)

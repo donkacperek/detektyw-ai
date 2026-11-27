@@ -5,16 +5,18 @@ from copy import deepcopy
 from uuid import UUID
 
 from PySide6.QtCore import QPointF, QRectF, QTimer, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPainterPathStroker, QPen
 from PySide6.QtWidgets import (
     QFrame,
     QGraphicsObject,
     QGraphicsPathItem,
+    QGraphicsItem,
     QGraphicsScene,
     QGraphicsView,
     QHBoxLayout,
     QInputDialog,
     QLabel,
+    QMenu,
     QPushButton,
     QStyleOptionGraphicsItem,
     QVBoxLayout,
@@ -22,15 +24,52 @@ from PySide6.QtWidgets import (
 )
 
 from app.services.investigations.board import BoardEvidence, DeductionBoard, open_deduction_board, save_deduction_layout
+from app.ui.components.cork_frame import CorkFrame
+from app.ui.images import add_corkboard_surface
 from app.ui.worker import AsyncRunner
 
 
-CATEGORY_MARKS = {"document": "▤", "object": "◇", "recording": "▷", "testimony": "“ ”", "digital_trace": "▥", "photo": "▧", "analysis": "∴", "other": "＋"}
+CATEGORY_MARKS = {"document": "DOC", "object": "OBJ", "recording": "REC", "testimony": "TXT", "digital_trace": "DIG", "photo": "IMG", "analysis": "LAB", "other": "ARC"}
+
+
+class EvidenceConnectionItem(QGraphicsPathItem):
+    """A selectable, curved thread drawn behind the evidence cards."""
+
+    def __init__(self, source: str, target: str, path: QPainterPath) -> None:
+        super().__init__(path)
+        self.source, self.target = source, target
+        self.setData(0, source)
+        self.setData(1, target)
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, True)
+        self.setAcceptHoverEvents(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip("Połączenie dowodów · kliknij, aby zaznaczyć")
+
+    def shape(self) -> QPainterPath:
+        stroker = QPainterPathStroker()
+        stroker.setWidth(12)
+        return stroker.createStroke(self.path())
+
+    def paint(self, painter: QPainter, option, widget=None) -> None:
+        del option, widget
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(QColor(20, 10, 8, 145), 5.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        painter.drawPath(self.path())
+        color = QColor("#d5b276") if self.isSelected() else QColor("#a6423b")
+        painter.setPen(QPen(color, 2.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        painter.drawPath(self.path())
+        for point in (self.path().pointAtPercent(0), self.path().pointAtPercent(1)):
+            painter.setPen(QPen(QColor("#3c2a1e"), 1))
+            painter.setBrush(QColor("#b7925e"))
+            painter.drawEllipse(point, 3.1, 3.1)
 
 
 class DeductionEvidenceItem(QGraphicsObject):
     clicked = Signal(object)
     moved = Signal(str, float, float)
+    position_preview = Signal()
+    layer_changed = Signal(str, float)
     W, H = 260.0, 184.0
 
     def __init__(self, item: BoardEvidence) -> None:
@@ -44,7 +83,7 @@ class DeductionEvidenceItem(QGraphicsObject):
         )
         self.setAcceptHoverEvents(True)
         self.setCursor(Qt.CursorShape.OpenHandCursor)
-        self.setToolTip(f"{item.code} · {item.name}")
+        self.setToolTip(f"{item.code} · {item.name} · prawy przycisk myszy: kolejność warstw")
 
     def boundingRect(self):  # noqa: N802 - Qt override
         return QRectF(0, 0, self.W + 8, self.H + 8)
@@ -61,8 +100,8 @@ class DeductionEvidenceItem(QGraphicsObject):
         painter.setBrush(paper)
         painter.drawRect(rect)
         painter.setPen(QColor("#8f3531"))
-        painter.setFont(QFont("DM Serif Display", 22))
-        painter.drawText(QRectF(17, 12, 38, 31), Qt.AlignmentFlag.AlignLeft, CATEGORY_MARKS.get(self.evidence.category, "＋"))
+        painter.setFont(QFont("Courier Prime", 10, QFont.Weight.Bold))
+        painter.drawText(QRectF(17, 12, 38, 31), Qt.AlignmentFlag.AlignLeft, CATEGORY_MARKS.get(self.evidence.category, "ARC"))
         painter.setPen(QColor("#716a5e"))
         painter.setFont(QFont("Consolas", 8, QFont.Weight.Bold))
         painter.drawText(QRectF(57, 16, 185, 20), Qt.AlignmentFlag.AlignLeft, f"{self.evidence.code}  /  WAGA {self.evidence.importance}/5")
@@ -95,20 +134,58 @@ class DeductionEvidenceItem(QGraphicsObject):
         self._press = None
         self.moved.emit(str(self.evidence.id), self.pos().x(), self.pos().y())
 
+    def itemChange(self, change, value):  # noqa: N802 - Qt override
+        if change == QGraphicsItem.GraphicsItemChange.ItemPositionHasChanged:
+            self.position_preview.emit()
+        return super().itemChange(change, value)
+
+    def contextMenuEvent(self, event) -> None:  # noqa: N802 - Qt override
+        self._show_layer_menu(event, str(self.evidence.id))
+
+    def _show_layer_menu(self, event, key: str) -> None:
+        if self.scene() is None:
+            event.accept()
+            return
+        self.setSelected(True)
+        menu = QMenu()
+        front = menu.addAction("Przenieś na wierzch")
+        back = menu.addAction("Przenieś na spód")
+        chosen = menu.exec(event.screenPos())
+        candidates = [
+            item
+            for item in self.scene().items()
+            if isinstance(item, (DeductionEvidenceItem, DeductionNoteItem))
+        ]
+        if chosen == front:
+            layer = max((item.zValue() for item in candidates), default=0) + 1
+        elif chosen == back:
+            layer = max(-4, min((item.zValue() for item in candidates), default=0) - 1)
+        else:
+            event.accept()
+            return
+        self.setZValue(layer)
+        self.layer_changed.emit(key, layer)
+        event.accept()
+
 
 class DeductionNoteItem(QGraphicsObject):
     moved = Signal(int, float, float)
+    layer_changed = Signal(str, float)
     W, H = 220.0, 152.0
 
     def __init__(self, index: int, title: str, body: str) -> None:
         super().__init__()
         self.index, self.title, self.body = index, title, body
         self._press: QPointF | None = None
-        self.setFlags(QGraphicsObject.GraphicsItemFlag.ItemIsMovable | QGraphicsObject.GraphicsItemFlag.ItemSendsGeometryChanges)
+        self.setFlags(
+            QGraphicsObject.GraphicsItemFlag.ItemIsMovable
+            | QGraphicsObject.GraphicsItemFlag.ItemIsSelectable
+            | QGraphicsObject.GraphicsItemFlag.ItemSendsGeometryChanges
+        )
         self.setCursor(Qt.CursorShape.OpenHandCursor)
 
     def boundingRect(self):  # noqa: N802 - Qt override
-        return QRectF(0, 0, self.W + 4, self.H + 4)
+        return QRectF(-2, -1, self.W + 8, self.H + 11)
 
     def paint(self, painter: QPainter, option: QStyleOptionGraphicsItem, widget: QWidget | None = None) -> None:
         del option, widget
@@ -137,6 +214,9 @@ class DeductionNoteItem(QGraphicsObject):
         self.moved.emit(self.index, self.pos().x(), self.pos().y())
         self._press = None
 
+    def contextMenuEvent(self, event) -> None:  # noqa: N802 - Qt override
+        DeductionEvidenceItem._show_layer_menu(self, event, f"note:{self.index}")
+
 
 class DeductionCanvas(QGraphicsView):
     zoom_changed = Signal(str)
@@ -149,18 +229,31 @@ class DeductionCanvas(QGraphicsView):
         self.setRenderHint(QPainter.RenderHint.TextAntialiasing)
         self.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
         self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
-        self.setViewportUpdateMode(QGraphicsView.ViewportUpdateMode.BoundingRectViewportUpdate)
+        self.setViewportUpdateMode(QGraphicsView.ViewportUpdateMode.MinimalViewportUpdate)
         self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self._cork_surface_item = None
+
+    def set_board_rect(self, rect: QRectF) -> None:
+        self.board_scene.setSceneRect(rect)
+        if self._cork_surface_item is not None:
+            self.board_scene.removeItem(self._cork_surface_item)
+        self._cork_surface_item = add_corkboard_surface(self.board_scene, rect)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        if self._cork_surface_item is None:
+            return
+        rect = self.board_scene.sceneRect()
+        width = max(rect.width(), float(self.viewport().width()))
+        height = max(rect.height(), float(self.viewport().height()))
+        if width != rect.width() or height != rect.height():
+            rect.setWidth(width)
+            rect.setHeight(height)
+            self.set_board_rect(rect)
 
     def drawBackground(self, painter: QPainter, rect: QRectF) -> None:  # noqa: N802 - Qt override
-        painter.fillRect(rect, QColor("#45372c"))
-        painter.setPen(Qt.PenStyle.NoPen)
-        left, top = math.floor(rect.left() / 35) * 35, math.floor(rect.top() / 35) * 35
-        for x in range(int(left), int(rect.right()) + 35, 35):
-            for y in range(int(top), int(rect.bottom()) + 35, 35):
-                seed = (x * 17 + y * 31) % 39
-                painter.setBrush(QColor(24, 19, 16, 16 + seed))
-                painter.drawEllipse(QPointF(x + seed % 8, y + (seed * 3) % 10), 1, 1)
+        painter.fillRect(rect, QColor("#38291f"))
 
     def wheelEvent(self, event) -> None:  # noqa: N802 - Qt override
         factor = 1.12 if event.angleDelta().y() > 0 else 1 / 1.12
@@ -182,6 +275,7 @@ class DeductionBoardPage(QWidget):
         self.session_id: UUID | None = None
         self._data: DeductionBoard | None = None
         self._positions: dict[str, list[float]] = {}
+        self._layers: dict[str, float] = {}
         self._connections: list[dict[str, str]] = []
         self._notes: list[dict[str, object]] = []
         self._items: dict[str, DeductionEvidenceItem] = {}
@@ -195,6 +289,10 @@ class DeductionBoardPage(QWidget):
         self._save_timer.setSingleShot(True)
         self._save_timer.setInterval(650)
         self._save_timer.timeout.connect(self._persist)
+        self._connection_redraw_timer = QTimer(self)
+        self._connection_redraw_timer.setSingleShot(True)
+        self._connection_redraw_timer.setInterval(16)
+        self._connection_redraw_timer.timeout.connect(self._redraw_connections)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(28, 16, 28, 18)
@@ -232,12 +330,16 @@ class DeductionBoardPage(QWidget):
         self.link_button.setCheckable(True)
         self.link_button.toggled.connect(self._set_link_mode)
         toolbar.addWidget(self.link_button)
-        note_button = QPushButton("＋  DODAJ NOTATKĘ")
+        self.remove_link_button = QPushButton("USUŃ ZAZNACZONE POŁĄCZENIE")
+        self.remove_link_button.setObjectName("quietButton")
+        self.remove_link_button.clicked.connect(self._remove_selected_connection)
+        toolbar.addWidget(self.remove_link_button)
+        note_button = QPushButton("DODAJ NOTATKĘ")
         note_button.setObjectName("secondaryButton")
         note_button.clicked.connect(self._add_note)
         toolbar.addWidget(note_button)
         toolbar.addStretch(1)
-        self.help_label = QLabel("PRZESUŃ DOWODY  ·  ŁĄCZ WYBRANE PRZEZ SIEBIE  ·  KÓŁKO MYSZY: ZOOM")
+        self.help_label = QLabel("PRZESUŃ DOWODY  ·  PUSTE POLE: PRZESUŃ  ·  KÓŁKO: ZOOM  ·  PRAWY PRZYCISK: WARSTWA")
         self.help_label.setObjectName("boardHint")
         toolbar.addWidget(self.help_label)
         self.zoom_label = QLabel("100%")
@@ -251,7 +353,8 @@ class DeductionBoardPage(QWidget):
 
         self.canvas = DeductionCanvas()
         self.canvas.zoom_changed.connect(self.zoom_label.setText)
-        root.addWidget(self.canvas, 1)
+        self.canvas_frame = CorkFrame(self.canvas)
+        root.addWidget(self.canvas_frame, 1)
         self.save_label = QLabel("Notatki i układ zapisują się w lokalnych aktach.")
         self.save_label.setObjectName("muted")
         root.addWidget(self.save_label)
@@ -270,12 +373,18 @@ class DeductionBoardPage(QWidget):
         self.case_meta.setText(f"{data.case_code}  /  {data.case_title}")
         self.title.setText("Tablica dedukcji")
         self._positions = {str(key): list(value) for key, value in (data.layout.get("positions", {}) or {}).items()}
+        self._layers = {
+            str(key): float(value)
+            for key, value in (data.layout.get("layers", {}) or {}).items()
+            if isinstance(value, (int, float)) and math.isfinite(float(value))
+        }
         self._connections = [dict(item) for item in data.layout.get("connections", []) or []]
         self._notes = [dict(item) for item in data.layout.get("notes", []) or []]
         self._render_board(data.evidence)
 
     def _render_board(self, evidence: tuple[BoardEvidence, ...]) -> None:
         self.canvas.board_scene.clear()
+        self.canvas._cork_surface_item = None
         self._items.clear()
         self._note_items.clear()
         self._link_first = None
@@ -283,22 +392,27 @@ class DeductionBoardPage(QWidget):
         self.link_button.setChecked(False)
         columns = 4
         rows = max(2, math.ceil((len(evidence) + len(self._notes)) / columns))
-        self.canvas.board_scene.setSceneRect(0, 0, 390 * columns, 210 + rows * 290)
+        self.canvas.set_board_rect(QRectF(0, 0, 390 * columns, 210 + rows * 290))
         for index, item in enumerate(evidence):
             graphics_item = DeductionEvidenceItem(item)
             self.canvas.board_scene.addItem(graphics_item)
             key = str(item.id)
             default = [55 + (index % columns) * 380, 138 + (index // columns) * 282]
             position = self._positions.get(key, default)
+            graphics_item.setZValue(self._layers.get(key, float(index)))
             graphics_item.setPos(float(position[0]), float(position[1]))
             graphics_item.clicked.connect(self._evidence_clicked)
             graphics_item.moved.connect(self._position_changed)
+            graphics_item.position_preview.connect(self._schedule_connection_redraw)
+            graphics_item.layer_changed.connect(self._layer_changed)
             self._items[key] = graphics_item
         for index, data in enumerate(self._notes):
             note = DeductionNoteItem(index, str(data.get("title", "NOTATKA")), str(data.get("body", "")))
             self.canvas.board_scene.addItem(note)
             note.setPos(float(data.get("x", 55 + index * 240)), float(data.get("y", 180)))
+            note.setZValue(self._layers.get(f"note:{index}", float(len(evidence) + index)))
             note.moved.connect(self._note_moved)
+            note.layer_changed.connect(self._layer_changed)
             self._note_items.append(note)
         self._redraw_connections()
 
@@ -327,24 +441,76 @@ class DeductionBoardPage(QWidget):
     def _set_link_mode(self, enabled: bool) -> None:
         self._link_mode = enabled
         self._link_first = None
-        self.help_label.setText("WYBIERZ PIERWSZY DOWÓD DO POŁĄCZENIA" if enabled else "PRZESUŃ DOWODY  ·  KÓŁKO MYSZY: ZOOM")
+        self.help_label.setText(
+            "WYBIERZ PIERWSZY DOWÓD DO POŁĄCZENIA"
+            if enabled
+            else "PRZESUŃ DOWODY  ·  PUSTE POLE: PRZESUŃ  ·  KÓŁKO: ZOOM  ·  PRAWY PRZYCISK: WARSTWA"
+        )
 
     def _redraw_connections(self) -> None:
         for item in self.canvas.board_scene.items():
-            if isinstance(item, QGraphicsPathItem):
+            if isinstance(item, EvidenceConnectionItem):
                 self.canvas.board_scene.removeItem(item)
         for connection in self._connections:
             source = self._items.get(connection.get("source", ""))
             target = self._items.get(connection.get("target", ""))
             if source is None or target is None:
                 continue
-            start = source.mapToScene(QPointF(source.W / 2, source.H / 2))
-            end = target.mapToScene(QPointF(target.W / 2, target.H / 2))
+            source_center = source.mapToScene(QPointF(source.W / 2, source.H / 2))
+            target_center = target.mapToScene(QPointF(target.W / 2, target.H / 2))
+            start = self._edge_anchor(source, target_center)
+            end = self._edge_anchor(target, source_center)
+            delta = end - start
+            length = math.hypot(delta.x(), delta.y())
+            if length < 1:
+                continue
+            normal = QPointF(-delta.y() / length, delta.x() / length)
+            side = 1 if connection.get("source", "") < connection.get("target", "") else -1
+            bend = min(88.0, max(26.0, length * 0.12)) * side
+            control_one = start + delta * 0.32 + normal * bend
+            control_two = end - delta * 0.32 + normal * bend
             path = QPainterPath(start)
-            bend = (start.x() + end.x()) / 2
-            path.cubicTo(QPointF(bend, start.y() - 35), QPointF(bend, end.y() + 35), end)
-            line = self.canvas.board_scene.addPath(path, QPen(QColor("#9e3434"), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            line.setZValue(-2)
+            path.cubicTo(control_one, control_two, end)
+            line = EvidenceConnectionItem(
+                connection.get("source", ""), connection.get("target", ""), path
+            )
+            line.setZValue(-5)
+            self.canvas.board_scene.addItem(line)
+
+    @staticmethod
+    def _edge_anchor(item: DeductionEvidenceItem, toward: QPointF) -> QPointF:
+        center = item.mapToScene(QPointF(item.W / 2, item.H / 2))
+        dx, dy = toward.x() - center.x(), toward.y() - center.y()
+        scale_x = (item.W / 2 - 4) / abs(dx) if abs(dx) > 0.001 else float("inf")
+        scale_y = (item.H / 2 - 4) / abs(dy) if abs(dy) > 0.001 else float("inf")
+        scale = min(scale_x, scale_y)
+        return center + QPointF(dx * scale, dy * scale)
+
+    def _schedule_connection_redraw(self) -> None:
+        if not self._connection_redraw_timer.isActive():
+            self._connection_redraw_timer.start()
+
+    def _remove_selected_connection(self) -> None:
+        selected = next(
+            (
+                item
+                for item in self.canvas.board_scene.selectedItems()
+                if isinstance(item, EvidenceConnectionItem)
+            ),
+            None,
+        )
+        if selected is None:
+            self.help_label.setText("ZAZNACZ CZERWONY SZNUR, KTÓRY CHCESZ USUNĄĆ")
+            return
+        source, target = selected.source, selected.target
+        self._connections = [
+            pair
+            for pair in self._connections
+            if not (pair.get("source") == source and pair.get("target") == target)
+        ]
+        self._redraw_connections()
+        self._mark_dirty()
+        self.help_label.setText("POŁĄCZENIE USUNIĘTE · ZMIANA ZAPISZE SIĘ AUTOMATYCZNIE")
 
     def _position_changed(self, key: str, x: float, y: float) -> None:
         self._positions[key] = [round(x, 1), round(y, 1)]
@@ -357,6 +523,10 @@ class DeductionBoardPage(QWidget):
             self._notes[index]["y"] = round(y, 1)
             self._mark_dirty()
 
+    def _layer_changed(self, key: str, layer: float) -> None:
+        self._layers[key] = layer
+        self._mark_dirty()
+
     def _add_note(self) -> None:
         body, accepted = QInputDialog.getMultiLineText(self, "Notatka detektywa", "Własna obserwacja")
         body = body.strip()
@@ -365,11 +535,13 @@ class DeductionBoardPage(QWidget):
         index = len(self._notes)
         title = "OBSERWACJA WŁASNA"
         center = self.canvas.mapToScene(self.canvas.viewport().rect().center())
-        note_data: dict[str, object] = {"title": title, "body": body[:3000], "x": center.x(), "y": center.y()}
+        note_x = center.x() - DeductionNoteItem.W / 2
+        note_y = center.y() - DeductionNoteItem.H / 2
+        note_data: dict[str, object] = {"title": title, "body": body[:3000], "x": note_x, "y": note_y}
         self._notes.append(note_data)
         note = DeductionNoteItem(index, title, body[:3000])
         self.canvas.board_scene.addItem(note)
-        note.setPos(center)
+        note.setPos(note_x, note_y)
         note.moved.connect(self._note_moved)
         self._note_items.append(note)
         self._mark_dirty()
@@ -386,7 +558,7 @@ class DeductionBoardPage(QWidget):
         self._save_busy = True
         session_id = self.session_id
         revision = self._revision
-        layout = deepcopy({"positions": self._positions, "connections": self._connections, "notes": self._notes})
+        layout = deepcopy({"positions": self._positions, "layers": self._layers, "connections": self._connections, "notes": self._notes})
         self.async_runner.submit(
             lambda: save_deduction_layout(session_id, layout),
             lambda _result: self._saved(revision),

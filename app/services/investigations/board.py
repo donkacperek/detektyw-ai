@@ -141,8 +141,24 @@ def save_deduction_layout(session_id: UUID, layout: dict[str, object]) -> None:
                 if title and body and isfinite(x) and isfinite(y) and 0 <= x <= 20000 and 0 <= y <= 20000:
                     notes.append({"title": title, "body": body, "x": round(x, 1), "y": round(y, 1)})
 
+        raw_layers = layout.get("layers", {})
+        layers: dict[str, float] = {}
+        if isinstance(raw_layers, dict):
+            for key, value in list(raw_layers.items())[:700]:
+                key = str(key)
+                valid_note_key = key.startswith("note:") and key[5:].isdigit() and int(key[5:]) < len(notes)
+                if key not in evidence_ids and not valid_note_key:
+                    continue
+                try:
+                    layer = float(value)
+                except (TypeError, ValueError):
+                    continue
+                if isfinite(layer) and -4 <= layer <= 10_000:
+                    layers[key] = layer
+
         investigation.board_layout = {
             "positions": positions,
+            "layers": layers,
             "connections": links,
             "notes": notes,
         }

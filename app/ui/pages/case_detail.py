@@ -29,6 +29,8 @@ class CaseDetailPage(QWidget):
     interrogate_requested = Signal(object, object, str)
     evidence_requested = Signal(object)
     deduction_requested = Signal(object)
+    timeline_requested = Signal(object)
+    journal_requested = Signal(object)
 
     def __init__(self, async_runner: AsyncRunner, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -63,6 +65,16 @@ class CaseDetailPage(QWidget):
 
         footer = QHBoxLayout()
         footer.addStretch(1)
+        self.timeline_button = QPushButton("CHRONOLOGIA")
+        self.timeline_button.setObjectName("secondaryButton")
+        self.timeline_button.setEnabled(False)
+        self.timeline_button.clicked.connect(self._open_timeline)
+        footer.addWidget(self.timeline_button)
+        self.journal_button = QPushButton("DZIENNIK")
+        self.journal_button.setObjectName("secondaryButton")
+        self.journal_button.setEnabled(False)
+        self.journal_button.clicked.connect(self._open_journal)
+        footer.addWidget(self.journal_button)
         self.evidence_button = QPushButton("ARCHIWUM DOWODÓW")
         self.evidence_button.setObjectName("secondaryButton")
         self.evidence_button.setEnabled(False)
@@ -89,6 +101,8 @@ class CaseDetailPage(QWidget):
         self.start_button.setEnabled(False)
         self.evidence_button.setEnabled(False)
         self.deduction_button.setEnabled(False)
+        self.timeline_button.setEnabled(False)
+        self.journal_button.setEnabled(False)
         self.async_runner.submit(
             lambda: get_case_details(case_id),
             lambda details: self._show_details(case_id, details),
@@ -142,6 +156,8 @@ class CaseDetailPage(QWidget):
         self.start_button.setEnabled(True)
         self.evidence_button.setEnabled(True)
         self.deduction_button.setEnabled(True)
+        self.timeline_button.setEnabled(True)
+        self.journal_button.setEnabled(True)
         self.start_button.setText(
             "Kontynuuj śledztwo" if details.active_session_id is not None else "Rozpocznij śledztwo"
         )
@@ -267,6 +283,14 @@ class CaseDetailPage(QWidget):
     def _open_deduction(self) -> None:
         if self.case_id is not None:
             self.deduction_requested.emit(self.case_id)
+
+    def _open_timeline(self) -> None:
+        if self.case_id is not None:
+            self.timeline_requested.emit(self.case_id)
+
+    def _open_journal(self) -> None:
+        if self.case_id is not None:
+            self.journal_requested.emit(self.case_id)
 
     def _started(self, _session_id: UUID) -> None:
         self._busy = False

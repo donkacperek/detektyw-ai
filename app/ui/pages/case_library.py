@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 
 from app.services.cases.queries import CaseSummary, list_cases
 from app.ui.components.case_board import CaseBoardView
+from app.ui.components.cork_frame import CorkFrame
 from app.ui.worker import AsyncRunner
 
 
@@ -76,7 +77,7 @@ class CaseLibraryPage(QWidget):
         self.result_label.setObjectName("monoMeta")
         board_bar.addWidget(self.result_label)
         board_bar.addSpacing(10)
-        self.hint = QLabel("PRZECIĄGNIJ AKTA  ·  KÓŁKO MYSZY: ZOOM  ·  PUSTE POLE: PRZESUŃ TABLICĘ")
+        self.hint = QLabel("PRZECIĄGNIJ AKTA  ·  PRAWY PRZYCISK: WARSTWA  ·  KÓŁKO: ZOOM  ·  PUSTE POLE: PRZESUŃ")
         self.hint.setObjectName("boardHint")
         board_bar.addWidget(self.hint, 1)
         self.zoom_label = QLabel("100%")
@@ -95,7 +96,8 @@ class CaseLibraryPage(QWidget):
         self.board.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.board.case_opened.connect(self.open_case.emit)
         self.board.zoom_changed.connect(self.zoom_label.setText)
-        layout.addWidget(self.board, 1)
+        self.board_frame = CorkFrame(self.board)
+        layout.addWidget(self.board_frame, 1)
         self.reload()
 
     def reload(self, _text: str = "") -> None:

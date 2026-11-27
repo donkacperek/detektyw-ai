@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.services.evidence.archive import EvidenceArchive, EvidenceArchiveItem, list_case_evidence, save_evidence_notes
+from app.ui.components.paper_frame import PaperFrame
 from app.ui.worker import AsyncRunner
 
 
@@ -32,7 +33,7 @@ CATEGORY_LABELS = {
     "other": "Materiał",
 }
 STATUS_LABELS = {"unexamined": "Nieprzejrzany", "in_progress": "W analizie", "analyzed": "Przeanalizowany"}
-CATEGORY_MARKS = {"document": "▤", "object": "◇", "recording": "▷", "testimony": "“ ”", "digital_trace": "▥", "photo": "▧", "analysis": "∴", "other": "＋"}
+CATEGORY_MARKS = {"document": "DOC", "object": "OBJ", "recording": "REC", "testimony": "TXT", "digital_trace": "DIG", "photo": "IMG", "analysis": "LAB", "other": "ARC"}
 
 
 class EvidencePreviewDialog(QDialog):
@@ -54,8 +55,7 @@ class EvidencePreviewDialog(QDialog):
         close_button.clicked.connect(self.close)
         header.addWidget(close_button)
         root.addLayout(header)
-        self.paper = QFrame()
-        self.paper.setObjectName("evidenceSheet")
+        self.paper = PaperFrame()
         paper_layout = QVBoxLayout(self.paper)
         paper_layout.setContentsMargins(36, 34, 36, 34)
         paper_layout.setSpacing(18)
@@ -165,20 +165,19 @@ class EvidenceArchivePage(QWidget):
 
         right = QVBoxLayout()
         right.setSpacing(10)
-        self.sheet = QFrame()
-        self.sheet.setObjectName("evidenceSheet")
+        self.sheet = PaperFrame()
         self.sheet.setMinimumHeight(310)
         sheet_layout = QVBoxLayout(self.sheet)
         sheet_layout.setContentsMargins(24, 20, 24, 20)
         sheet_layout.setSpacing(10)
         top = QHBoxLayout()
-        self.mark = QLabel("▤")
+        self.mark = QLabel("DOC")
         self.mark.setObjectName("evidenceMark")
         top.addWidget(self.mark)
         self.code_label = QLabel("WYBIERZ POZYCJĘ Z REJESTRU")
         self.code_label.setObjectName("evidenceInkMeta")
         top.addWidget(self.code_label, 1)
-        self.preview_button = QPushButton("PODGLĄD  ⤢")
+        self.preview_button = QPushButton("PODGLĄD")
         self.preview_button.setObjectName("secondaryButton")
         self.preview_button.clicked.connect(self._show_preview)
         top.addWidget(self.preview_button)
@@ -270,7 +269,7 @@ class EvidenceArchivePage(QWidget):
 
     def _select(self, item: EvidenceArchiveItem) -> None:
         self._selected = item
-        mark = CATEGORY_MARKS.get(item.category, "＋")
+        mark = CATEGORY_MARKS.get(item.category, "ARC")
         self.mark.setText(mark)
         self.code_label.setText(f"{item.code}  ·  {CATEGORY_LABELS.get(item.category, item.category).upper()}  ·  WAGA {item.importance}/5")
         self.item_title.setText(item.name)

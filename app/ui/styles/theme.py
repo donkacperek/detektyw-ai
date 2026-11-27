@@ -8,6 +8,7 @@ from app.ui.styles.tokens import (
     FONT_FAMILY,
     FONT_SIZE,
     MONO_FONT_FAMILY,
+    TYPEWRITER_FONT_FAMILY,
 )
 
 
@@ -18,7 +19,12 @@ def register_app_fonts() -> None:
     if _REGISTERED_FONT_IDS:
         return
     font_dir = Path(__file__).parents[1] / "assets" / "fonts"
-    for filename in ("DMSans-Variable.ttf", "DMSerifDisplay-Regular.ttf"):
+    for filename in (
+        "DMSans-Variable.ttf",
+        "DMSerifDisplay-Regular.ttf",
+        "CourierPrime-Regular.ttf",
+        "SpecialElite-Regular.ttf",
+    ):
         font_id = QFontDatabase.addApplicationFont(str(font_dir / filename))
         if font_id < 0:
             raise RuntimeError(f"Nie udało się załadować kroju pisma aplikacji: {filename}")
@@ -53,6 +59,7 @@ def load_dark_theme() -> str:
         "@FONT@": FONT_FAMILY,
         "@DISPLAY_FONT@": DISPLAY_FONT_FAMILY,
         "@MONO_FONT@": MONO_FONT_FAMILY,
+        "@TYPEWRITER_FONT@": TYPEWRITER_FONT_FAMILY,
         "@SMALL@": str(FONT_SIZE["small"]),
         "@BODY@": str(FONT_SIZE["body"]),
         "@LARGE@": str(FONT_SIZE["large"]),

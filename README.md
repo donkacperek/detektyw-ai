@@ -2,6 +2,16 @@
 
 Lokalna aplikacja detektywistyczna dla Windows 11. Akta i postęp są przechowywane na tym komputerze w PostgreSQL uruchomionym przez Docker Desktop. Po wybraniu dostawcy i zapisaniu klucza API pytania online trafiają do tego dostawcy wraz z profilem rozmówcy, przedstawionym dowodem i maksymalnie 10 ostatnimi wiadomościami. Aplikacja pokazuje tę informację w widoku przesłuchania i nie pyta ponownie o zgodę przy każdym pytaniu.
 
+## Widoki śledztwa
+
+- Gabinet i tablica spraw z lokalnie zapisanym układem akt.
+- Szczegóły sprawy, przesłuchania i archiwum dowodów z lokalnymi adnotacjami.
+- Tablica dedukcji z pozycjami, warstwami, połączeniami i własnymi notatkami zapisywanymi w sesji.
+- Chronologia dostępnych dowodów i własnych rekonstrukcji; ukryta prawda scenariusza nie trafia do tego widoku.
+- Dziennik detektywa z edytowalnymi wpisami oraz powiązaniami z dowodami.
+
+Zdjęcia i kroje pisma są dołączone lokalnie. Ich źródła i licencje znajdują się w `app/ui/assets/CREDITS.md`.
+
 ## Wymagania
 
 - Windows 11 x64

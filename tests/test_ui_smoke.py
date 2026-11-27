@@ -24,15 +24,16 @@ def test_main_window_loads_and_reports_database_connection():
     event_loop.exec()
 
     assert window.windowTitle() == "AI DETEKTYW"
-    assert window.pages.count() == 7
-    assert window.database_status.text().startswith("●  BAZA GOTOWA")
+    assert window.pages.count() == 9
+    assert window.database_status.text().startswith("BAZA  /  GOTOWA")
     assert "AKT WIDOCZNYCH" in window.case_library.result_label.text()
 
     window.nav_cases.click()
     QTimer.singleShot(350, event_loop.quit)
     event_loop.exec()
     assert window.case_library.board._items
-    window.case_library.open_case.emit(window.case_library.board._items[0].case.id)
+    case_id = window.case_library.board._items[0].case.id
+    window.case_library.open_case.emit(case_id)
     QTimer.singleShot(350, event_loop.quit)
     event_loop.exec()
     assert window.pages.currentIndex() == 2
@@ -60,6 +61,18 @@ def test_main_window_loads_and_reports_database_connection():
     event_loop.exec()
     assert window.pages.currentIndex() == 3
     assert window.ai_settings.provider_combo.currentData() == get_ai_preferences().preferred_provider
+
+    window._open_timeline(case_id)
+    QTimer.singleShot(300, event_loop.quit)
+    event_loop.exec()
+    assert window.pages.currentIndex() == 7
+    assert window.timeline.case_meta.text().startswith("AID-001")
+
+    window._open_journal(case_id)
+    QTimer.singleShot(300, event_loop.quit)
+    event_loop.exec()
+    assert window.pages.currentIndex() == 8
+    assert window.journal.case_meta.text().startswith("AID-001")
 
     window.close()
     application.processEvents()
