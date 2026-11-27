@@ -31,6 +31,16 @@ class DashboardSummary:
     total_cases: int
     active_cases: int
     available_cases: int
+    solved_cases: int
+
+
+@dataclass(frozen=True, slots=True)
+class DashboardNoteSummary:
+    case_code: str
+    case_title: str
+    evidence_code: str
+    evidence_name: str
+    note: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,14 +106,62 @@ def list_cases(search: str = "") -> list[CaseSummary]:
 
 def get_dashboard_summary() -> DashboardSummary:
     with SessionLocal() as session:
-        total, active, available = session.execute(
+        total, active, available, solved = session.execute(
             select(
                 func.count(CaseRecord.id),
                 func.count(CaseRecord.id).filter(CaseRecord.status == "active"),
                 func.count(CaseRecord.id).filter(CaseRecord.status == "available"),
+                func.count(CaseRecord.id).filter(CaseRecord.status == "solved"),
             )
         ).one()
-        return DashboardSummary(total, active, available)
+        return DashboardSummary(total, active, available, solved)
+
+
+def get_recent_dashboard_notes(limit: int = 3) -> list[DashboardNoteSummary]:
+    with SessionLocal() as session:
+        rows = session.execute(
+            select(CaseRecord, Evidence)
+            .join(Evidence, Evidence.case_id == CaseRecord.id)
+            .where(func.length(func.trim(Evidence.detective_notes)) > 0)
+            .order_by(Evidence.updated_at.desc())
+            .limit(limit)
+        ).all()
+        return [
+            DashboardNoteSummary(
+                case_code=case.case_code,
+                case_title=case.title,
+                evidence_code=evidence.evidence_code,
+                evidence_name=evidence.name,
+                note=evidence.detective_notes,
+            )
+            for case, evidence in rows
+        ]
+
+
+def get_recent_cases(limit: int = 3, case_ids: list[UUID] | None = None) -> list[CaseSummary]:
+    with SessionLocal() as session:
+        if case_ids:
+            rows = session.scalars(select(CaseRecord).where(CaseRecord.id.in_(case_ids))).all()
+            by_id = {record.id: record for record in rows}
+            records = [by_id[case_id] for case_id in case_ids if case_id in by_id][:limit]
+        else:
+            records = session.scalars(
+                select(CaseRecord)
+                .order_by(CaseRecord.updated_at.desc(), CaseRecord.created_at.desc())
+                .limit(limit)
+            ).all()
+        return [
+            CaseSummary(
+                id=record.id,
+                case_code=record.case_code,
+                title=record.title,
+                synopsis=record.synopsis,
+                difficulty=record.difficulty,
+                status=record.status,
+                estimated_minutes=record.estimated_minutes,
+            )
+            for record in records
+        ]
 
 
 def check_database() -> str:

@@ -1,8 +1,11 @@
-from PySide6.QtCore import Qt
+import json
+
+from PySide6.QtCore import QSettings, Qt
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
+    QCheckBox,
     QLabel,
     QMainWindow,
     QPushButton,
@@ -16,6 +19,8 @@ from app.ui.pages.ai_settings import AISettingsPage
 from app.ui.pages.case_detail import CaseDetailPage
 from app.ui.pages.case_library import CaseLibraryPage
 from app.ui.pages.dashboard import DashboardPage
+from app.ui.pages.deduction_board import DeductionBoardPage
+from app.ui.pages.evidence_archive import EvidenceArchivePage
 from app.ui.pages.interrogation import InterrogationPage
 from app.ui.worker import AsyncRunner
 
@@ -25,11 +30,12 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("AI DETEKTYW")
         self.setMinimumSize(1040, 700)
-        self.resize(1360, 860)
+        self.resize(1480, 920)
         self.async_runner = AsyncRunner(self)
         self._database_is_ready = False
         self._build_layout()
-        self.database_status.setText("ŁĄCZĘ Z LOKALNYM POSTGRESQL…")
+        self.database_status.setText("●  SPRAWDZAM BAZĘ")
+        self.database_status.setToolTip("Łączę z lokalnym PostgreSQL.")
         self.async_runner.submit(
             initialize_local_data, self._database_ready, self._database_failed
         )
@@ -69,11 +75,19 @@ class MainWindow(QMainWindow):
         nav_label.setObjectName("sidebarEyebrow")
         sidebar_layout.addWidget(nav_label)
         self.nav_dashboard = self._nav_button("01     Przegląd")
-        self.nav_cases = self._nav_button("02     Archiwum spraw")
+        self.nav_cases = self._nav_button("02     Tablica spraw")
         self.nav_ai = self._nav_button("03     Ustawienia AI")
         for button in (self.nav_dashboard, self.nav_cases, self.nav_ai):
             sidebar_layout.addWidget(button)
         sidebar_layout.addStretch(1)
+
+        self.reduce_motion = QCheckBox("Ogranicz animacje")
+        self.reduce_motion.setObjectName("reducedMotion")
+        self.reduce_motion.setChecked(QSettings().value("accessibility/reduce-motion", False, type=bool))
+        self.reduce_motion.toggled.connect(
+            lambda enabled: QSettings().setValue("accessibility/reduce-motion", enabled)
+        )
+        sidebar_layout.addWidget(self.reduce_motion)
 
         rule = QFrame()
         rule.setObjectName("hairline")
@@ -98,15 +112,15 @@ class MainWindow(QMainWindow):
         topbar.setObjectName("topbar")
         topbar_layout = QHBoxLayout(topbar)
         topbar_layout.setContentsMargins(34, 10, 34, 10)
-        self.page_name = QLabel("PRZEGLĄD")
+        self.page_name = QLabel("GABINET DETEKTYWA")
         self.page_name.setObjectName("eyebrow")
         topbar_layout.addWidget(self.page_name)
         topbar_layout.addStretch(1)
-        topbar_meta = QLabel("ARCHIWUM  ·  WERSJA LOKALNA")
+        topbar_meta = QLabel("ARCHIWUM ŚLEDCZE  ·  WERSJA LOKALNA")
         topbar_meta.setObjectName("monoMeta")
         topbar_layout.addWidget(topbar_meta)
         topbar_layout.addSpacing(15)
-        self.database_status = QLabel("Połączenie z bazą: sprawdzanie…")
+        self.database_status = QLabel("●  SPRAWDZAM BAZĘ")
         self.database_status.setObjectName("connectionBadge")
         topbar_layout.addWidget(self.database_status)
         content_layout.addWidget(topbar)
@@ -118,15 +132,31 @@ class MainWindow(QMainWindow):
         self.case_detail = CaseDetailPage(self.async_runner)
         self.ai_settings = AISettingsPage(self.async_runner)
         self.interrogation = InterrogationPage(self.async_runner)
+        self.evidence_archive = EvidenceArchivePage(self.async_runner)
+        self.deduction_board = DeductionBoardPage(self.async_runner)
         self.dashboard.open_cases.connect(lambda: self._show_page(1))
         self.dashboard.open_case.connect(self._open_case)
         self.case_library.open_case.connect(self._open_case)
         self.case_detail.back_requested.connect(lambda: self._show_page(1))
         self.case_detail.session_started.connect(self._case_session_started)
         self.case_detail.interrogate_requested.connect(self._open_interrogation)
+        self.case_detail.evidence_requested.connect(self._open_evidence)
+        self.case_detail.deduction_requested.connect(self._open_deduction)
         self.interrogation.back_requested.connect(lambda: self._show_page(2))
         self.interrogation.turn_saved.connect(self._refresh_pages)
-        for page in (self.dashboard, self.case_library, self.case_detail, self.ai_settings, self.interrogation):
+        self.evidence_archive.back_requested.connect(lambda: self._show_page(2))
+        self.evidence_archive.deduction_requested.connect(self._open_deduction)
+        self.deduction_board.back_requested.connect(lambda: self._show_page(2))
+        self.deduction_board.evidence_requested.connect(self._open_evidence)
+        for page in (
+            self.dashboard,
+            self.case_library,
+            self.case_detail,
+            self.ai_settings,
+            self.interrogation,
+            self.evidence_archive,
+            self.deduction_board,
+        ):
             self.pages.addWidget(page)
         content_layout.addWidget(self.pages, 1)
 
@@ -150,20 +180,22 @@ class MainWindow(QMainWindow):
     def _show_page(self, index: int) -> None:
         self.pages.setCurrentIndex(index)
         self.nav_dashboard.setChecked(index == 0)
-        self.nav_cases.setChecked(index in (1, 2, 4))
+        self.nav_cases.setChecked(index in (1, 2, 4, 5, 6))
         self.nav_ai.setChecked(index == 3)
         self.nav_dashboard.setProperty("active", "true" if index == 0 else "false")
-        self.nav_cases.setProperty("active", "true" if index in (1, 2, 4) else "false")
+        self.nav_cases.setProperty("active", "true" if index in (1, 2, 4, 5, 6) else "false")
         self.nav_ai.setProperty("active", "true" if index == 3 else "false")
         for button in (self.nav_dashboard, self.nav_cases, self.nav_ai):
             button.style().unpolish(button)
             button.style().polish(button)
         self.page_name.setText((
-            "PRZEGLĄD" if index == 0 else
-            "ARCHIWUM SPRAW" if index == 1 else
+            "GABINET DETEKTYWA" if index == 0 else
+            "TABLICA SPRAW" if index == 1 else
             "AKTA SPRAWY" if index == 2 else
             "USTAWIENIA AI" if index == 3 else
-            "PRZESŁUCHANIE"
+            "PRZESŁUCHANIE" if index == 4 else
+            "ARCHIWUM DOWODÓW" if index == 5 else
+            "TABLICA DEDUKCJI"
         ))
         if index == 0:
             self.dashboard.reload()
@@ -173,12 +205,28 @@ class MainWindow(QMainWindow):
             self.ai_settings.reload()
 
     def _open_case(self, case_id: object) -> None:
+        settings = QSettings()
+        try:
+            recent = json.loads(settings.value("activity/recent-case-ids", "[]"))
+        except (TypeError, ValueError):
+            recent = []
+        case_key = str(case_id)
+        recent = [key for key in recent if isinstance(key, str) and key != case_key]
+        settings.setValue("activity/recent-case-ids", json.dumps([case_key, *recent[:4]]))
         self._show_page(2)
         self.case_detail.show_case(case_id)
 
     def _open_interrogation(self, case_id: object, character_id: object, character_kind: str) -> None:
         self._show_page(4)
         self.interrogation.open_interview(case_id, character_id, character_kind)
+
+    def _open_evidence(self, case_id: object) -> None:
+        self._show_page(5)
+        self.evidence_archive.open_case(case_id)
+
+    def _open_deduction(self, case_id: object) -> None:
+        self._show_page(6)
+        self.deduction_board.open_case(case_id)
 
     def _refresh_pages(self) -> None:
         self.dashboard.reload()
@@ -191,7 +239,8 @@ class MainWindow(QMainWindow):
 
     def _database_ready(self, database_name: str) -> None:
         self._database_is_ready = True
-        self.database_status.setText(f"PostgreSQL: połączony ({database_name})")
+        self.database_status.setText("●  BAZA GOTOWA")
+        self.database_status.setToolTip(f"Lokalny PostgreSQL: {database_name}")
         self.database_status.setObjectName("statusGood")
         self.database_status.style().unpolish(self.database_status)
         self.database_status.style().polish(self.database_status)
@@ -200,7 +249,10 @@ class MainWindow(QMainWindow):
             self.ai_settings.reload()
 
     def _database_failed(self, error_type: str) -> None:
-        self.database_status.setText(f"PostgreSQL: brak połączenia ({error_type})")
+        self.database_status.setText("●  BAZA OFFLINE")
+        self.database_status.setToolTip(
+            f"Nie udało się połączyć z lokalnym PostgreSQL ({error_type}). Sprawdź Docker Desktop."
+        )
         self.database_status.setObjectName("statusBad")
         self.database_status.style().unpolish(self.database_status)
         self.database_status.style().polish(self.database_status)

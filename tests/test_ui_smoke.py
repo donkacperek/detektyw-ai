@@ -7,7 +7,7 @@ from app.platform.qt_runtime import prepare_qt_runtime
 prepare_qt_runtime()
 
 from PySide6.QtCore import QEventLoop, QTimer
-from PySide6.QtWidgets import QApplication, QPushButton
+from PySide6.QtWidgets import QApplication
 
 from app.ai.settings import AIPreferences, get_ai_preferences
 from app.services.interrogations.queries import InterrogationView
@@ -24,20 +24,15 @@ def test_main_window_loads_and_reports_database_connection():
     event_loop.exec()
 
     assert window.windowTitle() == "AI DETEKTYW"
-    assert window.pages.count() == 5
-    assert window.database_status.text().startswith("PostgreSQL: połączony")
-    assert window.case_library.result_label.text().startswith("Znaleziono spraw: ")
-    assert int(window.case_library.result_label.text().rsplit(" ", 1)[-1]) >= 1
+    assert window.pages.count() == 7
+    assert window.database_status.text().startswith("●  BAZA GOTOWA")
+    assert "AKT WIDOCZNYCH" in window.case_library.result_label.text()
 
     window.nav_cases.click()
     QTimer.singleShot(350, event_loop.quit)
     event_loop.exec()
-    open_button = next(
-        button
-        for button in window.case_library.findChildren(QPushButton)
-        if button.text() == "OTWÓRZ AKTA  →"
-    )
-    open_button.click()
+    assert window.case_library.board._items
+    window.case_library.open_case.emit(window.case_library.board._items[0].case.id)
     QTimer.singleShot(350, event_loop.quit)
     event_loop.exec()
     assert window.pages.currentIndex() == 2

@@ -24,6 +24,7 @@ from app.services.interrogations.queries import (
     InterrogationView,
     get_interrogation_view,
 )
+from app.ui.components.character_portrait import CharacterPortrait
 from app.ui.worker import AsyncRunner
 
 
@@ -78,6 +79,8 @@ class InterrogationPage(QWidget):
         self.person_name = QLabel("Wczytywanie…")
         self.person_name.setObjectName("dossierName")
         self.person_name.setWordWrap(True)
+        self.portrait = CharacterPortrait(dossier)
+        dossier_layout.addWidget(self.portrait)
         dossier_layout.addWidget(self.person_name)
         self.person_role = QLabel("—")
         self.person_role.setObjectName("caseMeta")
@@ -187,6 +190,7 @@ class InterrogationPage(QWidget):
 
     def _show_interview(self, result: tuple[InterrogationView, AIPreferences]) -> None:
         view, preferences = result
+        self.portrait.set_identity(view.character_name, view.kind)
         self.person_name.setText(view.character_name)
         role = "Podejrzany" if view.kind == "suspect" else "Świadek"
         self.person_role.setText(f"{role.upper()}  ·  {view.occupation}")
@@ -227,6 +231,7 @@ class InterrogationPage(QWidget):
             bubble = QFrame()
             bubble.setObjectName("messageBubble")
             bubble.setProperty("speaker", line.speaker)
+            bubble.setMaximumWidth(760)
             content = QVBoxLayout(bubble)
             content.setContentsMargins(14, 11, 14, 10)
             content.setSpacing(5)
@@ -241,7 +246,16 @@ class InterrogationPage(QWidget):
             content.addWidget(speaker)
             content.addWidget(body)
             content.addWidget(timestamp, 0, Qt.AlignmentFlag.AlignRight)
-            self.transcript_layout.insertWidget(self.transcript_layout.count() - 1, bubble)
+            row = QHBoxLayout()
+            if line.speaker == "detective":
+                row.addStretch(1)
+                row.addWidget(bubble)
+            else:
+                row.addWidget(bubble)
+                row.addStretch(1)
+            row_container = QWidget()
+            row_container.setLayout(row)
+            self.transcript_layout.insertWidget(self.transcript_layout.count() - 1, row_container)
         self.transcript_scroll.verticalScrollBar().setValue(
             self.transcript_scroll.verticalScrollBar().maximum()
         )

@@ -1,0 +1,10 @@
+Aplikacja
+
+1) Otwórz PowerShell w katalogu projektu.
+
+2) Uruchom aplikację:
+   .\.venv\Scripts\python.exe -m app.main
+
+Docker (PostgreSQL)
+
+docker compose up -d db

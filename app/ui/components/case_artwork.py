@@ -32,15 +32,15 @@ class CaseArtwork(QWidget):
         painter.scale(width / 1000.0, height / 560.0)
 
         background = QLinearGradient(QPointF(0, 0), QPointF(1000, 560))
-        background.setColorAt(0.0, QColor("#253347"))
-        background.setColorAt(0.48, QColor("#162336"))
-        background.setColorAt(1.0, QColor("#0c1421"))
+        background.setColorAt(0.0, QColor("#514337"))
+        background.setColorAt(0.48, QColor("#302820"))
+        background.setColorAt(1.0, QColor("#171716"))
         painter.fillRect(QRectF(0, 0, 1000, 560), background)
 
         glow = QRadialGradient(QPointF(790, 150), 470)
         glow.setColorAt(0.0, QColor(200, 86, 58, 100))
         glow.setColorAt(0.34, QColor(128, 63, 55, 38))
-        glow.setColorAt(1.0, QColor(20, 28, 41, 0))
+        glow.setColorAt(1.0, QColor(25, 22, 19, 0))
         painter.fillRect(QRectF(0, 0, 1000, 560), glow)
 
         self._draw_studio_window(painter)
@@ -50,23 +50,23 @@ class CaseArtwork(QWidget):
         self._draw_grain(painter)
 
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#e4553f"))
+        painter.setBrush(QColor("#9e3434"))
         painter.drawRect(QRectF(0, 548, 1000, 12))
-        painter.setBrush(QColor(255, 224, 188, 75))
+        painter.setBrush(QColor(194, 167, 123, 75))
         painter.drawRect(QRectF(0, 548, 310, 2))
         painter.end()
 
     @staticmethod
     def _draw_studio_window(painter: QPainter) -> None:
         window = QRectF(44, 68, 360, 326)
-        painter.setPen(QPen(QColor("#35465b"), 8))
-        painter.setBrush(QColor("#111c2a"))
+        painter.setPen(QPen(QColor("#675543"), 8))
+        painter.setBrush(QColor("#241f19"))
         painter.drawRoundedRect(window, 3, 3)
         painter.setPen(Qt.PenStyle.NoPen)
         city = QLinearGradient(window.topLeft(), window.bottomRight())
-        city.setColorAt(0, QColor("#526478"))
-        city.setColorAt(0.42, QColor("#28394b"))
-        city.setColorAt(1, QColor("#152233"))
+        city.setColorAt(0, QColor("#77644e"))
+        city.setColorAt(0.42, QColor("#473a2e"))
+        city.setColorAt(1, QColor("#251f19"))
         painter.setBrush(city)
         painter.drawRect(window.adjusted(7, 7, -7, -7))
 
@@ -82,12 +82,12 @@ class CaseArtwork(QWidget):
         skyline.lineTo(397, 388)
         skyline.lineTo(52, 388)
         skyline.closeSubpath()
-        painter.fillPath(skyline, QColor(12, 22, 35, 190))
+        painter.fillPath(skyline, QColor(20, 16, 13, 210))
 
-        painter.setPen(QPen(QColor("#617086"), 7))
+        painter.setPen(QPen(QColor("#615444"), 7))
         painter.drawLine(QPointF(222, 74), QPointF(222, 390))
         painter.drawLine(QPointF(48, 228), QPointF(400, 228))
-        painter.setPen(QPen(QColor(226, 146, 92, 175), 3))
+        painter.setPen(QPen(QColor(194, 143, 91, 175), 3))
         for x, y in ((101, 324), (145, 304), (287, 313), (355, 335), (310, 277)):
             painter.drawPoint(QPointF(x, y))
 
@@ -109,7 +109,7 @@ class CaseArtwork(QWidget):
         shade.lineTo(806, 100)
         shade.quadTo(775, 116, 745, 100)
         shade.closeSubpath()
-        painter.fillPath(shade, QColor("#b36b4a"))
+        painter.fillPath(shade, QColor("#8d5940"))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QRadialGradient(QPointF(776, 111), 86))
         bulb = QRadialGradient(QPointF(776, 111), 86)
@@ -118,28 +118,28 @@ class CaseArtwork(QWidget):
         bulb.setColorAt(1, QColor(255, 173, 109, 0))
         painter.setBrush(bulb)
         painter.drawEllipse(QPointF(776, 111), 86, 86)
-        painter.setBrush(QColor("#f7c48d"))
+        painter.setBrush(QColor("#c2a77b"))
         painter.drawEllipse(QPointF(776, 104), 7, 7)
 
     @staticmethod
     def _draw_console(painter: QPainter) -> None:
         board = QRectF(32, 420, 936, 108)
         gradient = QLinearGradient(board.topLeft(), board.bottomRight())
-        gradient.setColorAt(0, QColor("#273449"))
-        gradient.setColorAt(1, QColor("#131e2d"))
-        painter.setPen(QPen(QColor("#435064"), 2))
+        gradient.setColorAt(0, QColor("#493b2d"))
+        gradient.setColorAt(1, QColor("#211d18"))
+        painter.setPen(QPen(QColor("#554735"), 2))
         painter.setBrush(gradient)
         painter.drawRoundedRect(board, 4, 4)
-        painter.setPen(QPen(QColor("#5d6a7d"), 1))
+        painter.setPen(QPen(QColor("#6b5d49"), 1))
         for index in range(19):
             x = 54 + index * 17
             meter_height = 12 + ((index * 23) % 38)
-            painter.setPen(QPen(QColor("#9c765d" if index % 4 == 0 else "#69788b"), 3))
+            painter.setPen(QPen(QColor("#9c765d" if index % 4 == 0 else "#6e6252"), 3))
             painter.drawLine(QPointF(x, 505), QPointF(x, 505 - meter_height))
-        painter.setPen(QPen(QColor("#263447"), 1))
+        painter.setPen(QPen(QColor("#40372a"), 1))
         for y in (448, 469, 490, 511):
             painter.drawLine(QPointF(420, y), QPointF(945, y))
-        painter.setPen(QPen(QColor("#e4553f"), 2))
+        painter.setPen(QPen(QColor("#9e3434"), 2))
         waveform = QPainterPath()
         waveform.moveTo(433, 483)
         for index, x in enumerate(range(434, 943, 14)):
@@ -151,17 +151,17 @@ class CaseArtwork(QWidget):
     def _draw_recording_deck(painter: QPainter) -> None:
         case = QRectF(330, 182, 590, 278)
         chassis = QLinearGradient(case.topLeft(), case.bottomRight())
-        chassis.setColorAt(0, QColor("#38485a"))
-        chassis.setColorAt(0.25, QColor("#202e3f"))
-        chassis.setColorAt(1, QColor("#0e1724"))
-        painter.setPen(QPen(QColor("#718096"), 3))
+        chassis.setColorAt(0, QColor("#62533f"))
+        chassis.setColorAt(0.25, QColor("#342b21"))
+        chassis.setColorAt(1, QColor("#181715"))
+        painter.setPen(QPen(QColor("#8a775b"), 3))
         painter.setBrush(chassis)
         painter.drawRoundedRect(case, 8, 8)
         painter.setPen(QPen(QColor(226, 233, 240, 48), 1))
         painter.drawLine(QPointF(348, 193), QPointF(902, 193))
 
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#121c29"))
+        painter.setBrush(QColor("#1b1916"))
         painter.drawRoundedRect(QRectF(354, 207, 535, 212), 5, 5)
         CaseArtwork._draw_reel(painter, QPointF(505, 310), 80)
         CaseArtwork._draw_reel(painter, QPointF(739, 310), 80)
@@ -177,31 +177,31 @@ class CaseArtwork(QWidget):
 
         painter.setPen(QPen(QColor("#f3c88f"), 3))
         painter.drawLine(QPointF(380, 228), QPointF(424, 228))
-        painter.setPen(QPen(QColor("#8797a9"), 2))
+        painter.setPen(QPen(QColor("#8f806b"), 2))
         painter.drawLine(QPointF(380, 240), QPointF(449, 240))
         painter.setPen(Qt.PenStyle.NoPen)
-        for index, color in enumerate(("#e4553f", "#d1aa73", "#7796a8")):
+        for index, color in enumerate(("#9e3434", "#c2a77b", "#776b58")):
             painter.setBrush(QColor(color))
             painter.drawEllipse(QPointF(858 + index * 13, 225), 3, 3)
 
-        painter.setPen(QPen(QColor("#718096"), 2))
-        painter.setBrush(QColor("#202d3d"))
+        painter.setPen(QPen(QColor("#8a775b"), 2))
+        painter.setBrush(QColor("#30291f"))
         for index in range(4):
             painter.drawEllipse(QPointF(397 + index * 30, 397), 8, 8)
-        painter.setBrush(QColor("#e4553f"))
+        painter.setBrush(QColor("#9e3434"))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.drawEllipse(QPointF(532, 397), 5, 5)
 
     @staticmethod
     def _draw_reel(painter: QPainter, center: QPointF, radius: float) -> None:
         painter.setPen(QPen(QColor("#bb916b"), 3))
-        painter.setBrush(QColor("#121a24"))
+        painter.setBrush(QColor("#211d18"))
         painter.drawEllipse(center, radius, radius)
         painter.setPen(QPen(QColor("#718092"), 4))
-        painter.setBrush(QColor("#253446"))
+        painter.setBrush(QColor("#30291f"))
         painter.drawEllipse(center, radius - 11, radius - 11)
         painter.setPen(QPen(QColor("#a98a6d"), 2))
-        painter.setBrush(QColor("#111b27"))
+        painter.setBrush(QColor("#201c17"))
         painter.drawEllipse(center, 24, 24)
         painter.setPen(QPen(QColor(194, 164, 133, 185), 2))
         for angle in range(0, 360, 60):
@@ -211,7 +211,7 @@ class CaseArtwork(QWidget):
                 QPointF(center.x() + (radius - 22) * math.cos(radians), center.y() + (radius - 22) * math.sin(radians)),
             )
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#d0ab7d"))
+        painter.setBrush(QColor("#c2a77b"))
         painter.drawEllipse(center, 5, 5)
 
     @staticmethod

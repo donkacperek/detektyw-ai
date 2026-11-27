@@ -27,6 +27,8 @@ class CaseDetailPage(QWidget):
     back_requested = Signal()
     session_started = Signal()
     interrogate_requested = Signal(object, object, str)
+    evidence_requested = Signal(object)
+    deduction_requested = Signal(object)
 
     def __init__(self, async_runner: AsyncRunner, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -61,6 +63,16 @@ class CaseDetailPage(QWidget):
 
         footer = QHBoxLayout()
         footer.addStretch(1)
+        self.evidence_button = QPushButton("ARCHIWUM DOWODÓW")
+        self.evidence_button.setObjectName("secondaryButton")
+        self.evidence_button.setEnabled(False)
+        self.evidence_button.clicked.connect(self._open_evidence)
+        footer.addWidget(self.evidence_button)
+        self.deduction_button = QPushButton("TABLICA DEDUKCJI  ↗")
+        self.deduction_button.setObjectName("secondaryButton")
+        self.deduction_button.setEnabled(False)
+        self.deduction_button.clicked.connect(self._open_deduction)
+        footer.addWidget(self.deduction_button)
         self.start_button = QPushButton("Rozpocznij śledztwo")
         self.start_button.setObjectName("primaryButton")
         self.start_button.setMinimumWidth(220)
@@ -75,6 +87,8 @@ class CaseDetailPage(QWidget):
         self._clear_content()
         self.case_code.setText("ODCZYT AKT…")
         self.start_button.setEnabled(False)
+        self.evidence_button.setEnabled(False)
+        self.deduction_button.setEnabled(False)
         self.async_runner.submit(
             lambda: get_case_details(case_id),
             lambda details: self._show_details(case_id, details),
@@ -126,6 +140,8 @@ class CaseDetailPage(QWidget):
         self.content.addWidget(self._location_section(details))
         self.content.addWidget(self._evidence_section(details))
         self.start_button.setEnabled(True)
+        self.evidence_button.setEnabled(True)
+        self.deduction_button.setEnabled(True)
         self.start_button.setText(
             "Kontynuuj śledztwo" if details.active_session_id is not None else "Rozpocznij śledztwo"
         )
@@ -244,6 +260,14 @@ class CaseDetailPage(QWidget):
         self.start_button.setText("Otwieram akta…")
         self.async_runner.submit(lambda: start_investigation(case_id), self._started, self._start_failed)
 
+    def _open_evidence(self) -> None:
+        if self.case_id is not None:
+            self.evidence_requested.emit(self.case_id)
+
+    def _open_deduction(self) -> None:
+        if self.case_id is not None:
+            self.deduction_requested.emit(self.case_id)
+
     def _started(self, _session_id: UUID) -> None:
         self._busy = False
         self.start_button.setEnabled(True)
@@ -264,3 +288,5 @@ class CaseDetailPage(QWidget):
         message.setWordWrap(True)
         self.content.addWidget(message)
         self.start_button.setEnabled(False)
+        self.evidence_button.setEnabled(False)
+        self.deduction_button.setEnabled(False)
