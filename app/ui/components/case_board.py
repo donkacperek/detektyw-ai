@@ -147,7 +147,7 @@ class CaseBoardItem(QGraphicsObject):
         status = {
             "active": "W TOKU",
             "solved": "ZAMKNIĘTA",
-            "archived": "NIEROZWIĄZANA",
+            "archived": "W ARCHIWUM",
             "available": "DO PODJĘCIA",
         }.get(self.case.status, self.case.status.upper())
         stamp = QColor("#963c35") if self.case.status == "active" else QColor("#756b5c")
@@ -540,3 +540,10 @@ class CaseBoardView(QGraphicsView):
     def reset_zoom(self) -> None:
         self.resetTransform()
         self.zoom_changed.emit("100%")
+
+    def set_reduced_motion(self, enabled: bool) -> None:
+        duration = 0 if enabled else 130
+        for item in self._items:
+            item._scale_animation.setDuration(duration)
+            if enabled:
+                item.setScale(1.0)

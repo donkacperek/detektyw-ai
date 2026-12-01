@@ -4,14 +4,7 @@ import json
 from uuid import UUID
 
 from PySide6.QtCore import QSettings, Qt, Signal
-from PySide6.QtWidgets import (
-    QFrame,
-    QHBoxLayout,
-    QLabel,
-    QPushButton,
-    QVBoxLayout,
-    QWidget,
-)
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from app.services.cases.queries import (
     CaseSummary,
@@ -35,97 +28,98 @@ class DashboardPage(QWidget):
         self.async_runner = async_runner
         self._featured_case: CaseSummary | None = None
         self._busy = False
+        self._has_loaded_state = False
 
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(38, 25, 38, 28)
-        outer.setSpacing(15)
-
-        eyebrow = QLabel("WYDZIAŁ SPRAW NIEWYJAŚNIONYCH   /   BIURKO DETEKTYWA")
-        eyebrow.setObjectName("eyebrow")
-        outer.addWidget(eyebrow)
+        outer.setContentsMargins(34, 24, 34, 24)
+        outer.setSpacing(16)
 
         masthead = QHBoxLayout()
-        masthead.setSpacing(14)
+        masthead.setSpacing(20)
         intro = QVBoxLayout()
         intro.setSpacing(2)
+        eyebrow = QLabel("BIURKO DETEKTYWA  /  RAPORT DNIA")
+        eyebrow.setObjectName("eyebrow")
+        intro.addWidget(eyebrow)
         self.title = QLabel("Dobry wieczór, detektywie.")
         self.title.setObjectName("displayTitle")
         intro.addWidget(self.title)
-        subtitle = QLabel("Sprawdź akta. Oddziel fakty od tego, co ktoś chce ukryć.")
+        subtitle = QLabel("Każdy szczegół ma znaczenie. Wybierz, od czego dziś zaczniesz.")
         subtitle.setObjectName("muted")
         intro.addWidget(subtitle)
         masthead.addLayout(intro, 1)
+        self.archive_summary = QLabel("ŁĄCZĘ Z ARCHIWUM…")
+        self.archive_summary.setObjectName("deskSummary")
+        self.archive_summary.setAlignment(
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        )
+        masthead.addWidget(self.archive_summary)
         outer.addLayout(masthead)
 
         hero = QFrame()
-        hero.setObjectName("heroPanel")
-        hero.setMinimumHeight(282)
-        hero.setMaximumHeight(322)
+        hero.setObjectName("deskHero")
+        hero.setMinimumHeight(278)
+        hero.setMaximumHeight(310)
         hero_layout = QHBoxLayout(hero)
         hero_layout.setContentsMargins(0, 0, 0, 0)
         hero_layout.setSpacing(0)
 
         copy_frame = QFrame()
-        copy_frame.setObjectName("heroCopy")
+        copy_frame.setObjectName("deskHeroCopy")
         copy = QVBoxLayout(copy_frame)
-        copy.setContentsMargins(26, 23, 22, 23)
-        copy.setSpacing(10)
-        label = QLabel("AKTA WYMAGAJĄCE UWAGI")
-        label.setObjectName("heroEyebrow")
-        copy.addWidget(label)
+        copy.setContentsMargins(27, 24, 24, 23)
+        copy.setSpacing(9)
+        self.hero_label = QLabel("AKTA WYMAGAJĄCE UWAGI")
+        self.hero_label.setObjectName("heroEyebrow")
+        copy.addWidget(self.hero_label)
         self.active_text = QLabel("Otwieram lokalne archiwum…")
         self.active_text.setObjectName("heroTitle")
         self.active_text.setWordWrap(True)
+        self.active_text.setMinimumWidth(310)
         copy.addWidget(self.active_text)
         self.active_detail = QLabel("Sprawdzam zapisane śledztwa na tym komputerze.")
         self.active_detail.setObjectName("heroBody")
         self.active_detail.setWordWrap(True)
-        self.active_detail.setMaximumWidth(520)
+        self.active_detail.setMaximumWidth(590)
         copy.addWidget(self.active_detail)
-        self.hero_meta = QLabel("AKTA LOKALNE   ·   POSTĘP ZAPISYWANY AUTOMATYCZNIE")
+        self.hero_meta = QLabel("AKTA LOKALNE  ·  POSTĘP ZAPISYWANY AUTOMATYCZNIE")
         self.hero_meta.setObjectName("heroMeta")
         copy.addWidget(self.hero_meta)
         actions = QHBoxLayout()
-        actions.setSpacing(10)
-        self.open_button = QPushButton("WRÓĆ DO ŚLEDZTWA  →")
+        actions.setSpacing(9)
+        self.open_button = QPushButton("WRÓĆ DO ŚLEDZTWA   →")
         self.open_button.setObjectName("primaryButton")
         self.open_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.open_button.clicked.connect(self._open_featured)
-        actions.addWidget(self.open_button, 0)
-        archive_button = QPushButton("PRZEJRZYJ ARCHIWUM")
+        actions.addWidget(self.open_button)
+        archive_button = QPushButton("KARTOTEKA SPRAW")
         archive_button.setObjectName("secondaryButton")
         archive_button.setCursor(Qt.CursorShape.PointingHandCursor)
         archive_button.clicked.connect(self.open_cases.emit)
-        actions.addWidget(archive_button, 0)
+        actions.addWidget(archive_button)
         actions.addStretch(1)
         copy.addLayout(actions)
         copy.addStretch(1)
-        hero_layout.addWidget(copy_frame, 3)
+        hero_layout.addWidget(copy_frame, 6)
 
         art_frame = QFrame()
-        art_frame.setObjectName("heroArtFrame")
+        art_frame.setObjectName("deskHeroArt")
         self.art = CaseArtwork(art_frame, image_name="noir-typewriter.jpg")
-        self.art.setMinimumWidth(275)
+        self.art.setMinimumWidth(280)
         art_layout = QVBoxLayout(art_frame)
         art_layout.setContentsMargins(0, 0, 0, 0)
         art_layout.addWidget(self.art)
-        hero_layout.addWidget(art_frame, 2)
+        hero_layout.addWidget(art_frame, 5)
         outer.addWidget(hero)
 
-        stats = QHBoxLayout()
-        stats.setSpacing(11)
-        self.total_card, self.total_value = self._stat_card("AKTA W ARCHIWUM", "Łączna liczba spraw")
-        self.active_card, self.active_value = self._stat_card("W TOKU", "Aktywne śledztwa")
-        self.available_card, self.available_value = self._stat_card("DO PODJĘCIA", "Sprawy gotowe do otwarcia")
-        self.solved_card, self.solved_value = self._stat_card("ZAMKNIĘTE", "Rozwiązane śledztwa")
-        for card in (self.total_card, self.active_card, self.available_card, self.solved_card):
-            stats.addWidget(card)
-        outer.addLayout(stats)
-
         activity = QHBoxLayout()
-        activity.setSpacing(13)
-        self.notes_panel, self.notes_layout = self._activity_panel("OSTATNIE ADNOTACJE")
-        self.recent_panel, self.recent_layout = self._activity_panel("OSTATNIO OTWIERANE AKTA")
+        activity.setSpacing(14)
+        self.notes_panel, self.notes_layout = self._activity_panel(
+            "OSTATNIE ADNOTACJE", "ZAPISANE PRZY DOWODACH"
+        )
+        self.recent_panel, self.recent_layout = self._activity_panel(
+            "OSTATNIO OTWARTE", "TWOJE AKTA"
+        )
         activity.addWidget(self.notes_panel, 1)
         activity.addWidget(self.recent_panel, 1)
         outer.addLayout(activity)
@@ -133,54 +127,38 @@ class DashboardPage(QWidget):
         self.reload()
 
     @staticmethod
-    def _activity_panel(title: str) -> tuple[QFrame, QVBoxLayout]:
+    def _activity_panel(title: str, caption: str) -> tuple[QFrame, QVBoxLayout]:
         panel = QFrame()
-        panel.setObjectName("panel")
-        panel.setMinimumHeight(124)
+        panel.setObjectName("activityPanel")
+        panel.setMinimumHeight(168)
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(16, 11, 16, 12)
-        layout.setSpacing(8)
-        heading = QLabel(title)
-        heading.setObjectName("eyebrow")
-        layout.addWidget(heading)
+        layout.setContentsMargins(18, 15, 18, 15)
+        layout.setSpacing(9)
+        heading = QHBoxLayout()
+        title_label = QLabel(title)
+        title_label.setObjectName("sectionLabel")
+        heading.addWidget(title_label)
+        heading.addStretch(1)
+        caption_label = QLabel(caption)
+        caption_label.setObjectName("panelCaption")
+        heading.addWidget(caption_label)
+        layout.addLayout(heading)
         rule = QFrame()
         rule.setObjectName("hairline")
         rule.setFixedHeight(1)
         layout.addWidget(rule)
         body = QVBoxLayout()
-        body.setSpacing(4)
+        body.setSpacing(6)
         layout.addLayout(body, 1)
         return panel, body
-
-    @staticmethod
-    def _stat_card(kicker: str, caption: str) -> tuple[QFrame, QLabel]:
-        card = QFrame()
-        card.setObjectName("metricCard")
-        card.setMinimumHeight(87)
-        inner = QHBoxLayout(card)
-        inner.setContentsMargins(17, 12, 17, 12)
-        inner.setSpacing(14)
-        value = QLabel("—")
-        value.setObjectName("statValue")
-        value.setMinimumWidth(38)
-        copy = QVBoxLayout()
-        copy.setSpacing(3)
-        heading = QLabel(kicker)
-        heading.setObjectName("sectionLabel")
-        text = QLabel(caption)
-        text.setObjectName("muted")
-        text.setWordWrap(True)
-        copy.addWidget(heading)
-        copy.addWidget(text)
-        inner.addWidget(value, 0, Qt.AlignmentFlag.AlignVCenter)
-        inner.addLayout(copy, 1)
-        return card, value
 
     def reload(self) -> None:
         if self._busy:
             return
         self._busy = True
-        self.active_text.setText("Otwieram lokalne archiwum…")
+        if not self._has_loaded_state:
+            self.hero_label.setText("ODCZYT AKT")
+            self.active_text.setText("Otwieram lokalne archiwum…")
         try:
             stored_ids = json.loads(QSettings().value("activity/recent-case-ids", "[]"))
             recent_ids = [UUID(value) for value in stored_ids if isinstance(value, str)]
@@ -207,31 +185,57 @@ class DashboardPage(QWidget):
         ],
     ) -> None:
         self._busy = False
+        self._has_loaded_state = True
         summary, cases, notes, recent_cases = result
-        self.total_value.setText(str(summary.total_cases))
-        self.active_value.setText(str(summary.active_cases))
-        self.available_value.setText(str(summary.available_cases))
-        self.solved_value.setText(str(summary.solved_cases))
+        self.archive_summary.setText(
+            f"{summary.total_cases:02d} AKT  ·  {summary.active_cases:02d} W TOKU  ·  "
+            f"{summary.available_cases:02d} DO PODJĘCIA"
+        )
         self._render_activity(notes, recent_cases)
         self._featured_case = next((case for case in cases if case.status == "active"), None)
-        if self._featured_case:
+        if self._featured_case is not None:
             case = self._featured_case
+            self.hero_label.setText("AKTYWNE ŚLEDZTWO  /  OSTATNIO PROWADZONE")
             self.active_text.setText(case.title)
             self.active_detail.setText(case.synopsis)
             duration = f"  ·  {case.estimated_minutes} MIN" if case.estimated_minutes else ""
-            self.hero_meta.setText(f"AKTA  /  {case.case_code}   ·   TRUDNOŚĆ {case.difficulty}/5{duration}")
-            self.open_button.setText("KONTYNUUJ ŚLEDZTWO  →")
+            self.hero_meta.setText(
+                f"AKTA  /  {case.case_code}  ·  POZIOM {case.difficulty}/5{duration}"
+            )
+            self.open_button.setText("KONTYNUUJ ŚLEDZTWO   →")
             self.open_button.setEnabled(True)
         else:
-            self._featured_case = cases[0] if cases else None
-            self.active_text.setText("Noc jeszcze nie zaczęła się układać.")
-            self.active_detail.setText(
-                "Wybierz pierwsze akta z archiwum. Rozmowy i zebrane fakty pozostaną zapisane lokalnie."
-                if cases else "Archiwum jest puste. Nie ma jeszcze spraw do otwarcia."
+            self._featured_case = next(
+                (case for case in cases if case.status == "available"), None
             )
-            self.hero_meta.setText("ARCHIWUM LOKALNE   ·   GOTOWE DO PRACY OFFLINE")
-            self.open_button.setText("OTWÓRZ PIERWSZE AKTA  →")
-            self.open_button.setEnabled(bool(self._featured_case))
+            if self._featured_case is not None:
+                case = self._featured_case
+                self.hero_label.setText("PIERWSZE ŚLEDZTWO")
+                self.active_text.setText("Wybierz sprawę i otwórz akta.")
+                self.active_detail.setText(
+                    "W archiwum czeka materiał do zbadania. Rozmowy, notatki i ustalenia "
+                    "będą zapisywane lokalnie."
+                )
+                self.hero_meta.setText(
+                    f"NAJNOWSZE AKTA  /  {case.case_code}  ·  "
+                    f"POZIOM {case.difficulty}/5"
+                )
+                self.open_button.setText("OTWÓRZ PIERWSZE AKTA   →")
+                self.open_button.setEnabled(True)
+            else:
+                self.hero_label.setText("ARCHIWUM DETEKTYWA")
+                self.active_text.setText("Nie ma otwartego śledztwa.")
+                self.active_detail.setText(
+                    "Przejrzyj kartotekę, aby wybrać sprawę. Twoje postępy pozostają na tym komputerze."
+                    if cases
+                    else "Archiwum jest gotowe na pierwsze akta. Sprawy pojawią się tutaj po ich dodaniu."
+                )
+                self.hero_meta.setText(
+                    f"{summary.solved_cases:02d} SPRAW ZAMKNIĘTYCH  ·  "
+                    "LOKALNE ARCHIWUM ŚLEDCZE"
+                )
+                self.open_button.setText("PRZEGLĄDAJ KARTOTEKĘ   →")
+                self.open_button.setEnabled(True)
 
     def _render_activity(
         self,
@@ -241,22 +245,35 @@ class DashboardPage(QWidget):
         self._clear_layout(self.notes_layout)
         self._clear_layout(self.recent_layout)
         if not notes:
-            empty = QLabel("Brak własnych adnotacji. Dodaj pierwszą w archiwum dowodów.")
-            empty.setObjectName("muted")
+            empty = QLabel(
+                "Twoje adnotacje pojawią się tutaj po dodaniu notatki do dowodu."
+            )
+            empty.setObjectName("emptyActivity")
             empty.setWordWrap(True)
             self.notes_layout.addWidget(empty)
         for note in notes[:2]:
+            row = QFrame()
+            row.setObjectName("activityEntry")
+            row_layout = QVBoxLayout(row)
+            row_layout.setContentsMargins(10, 7, 10, 7)
+            row_layout.setSpacing(2)
             title = QLabel(f"{note.evidence_code}  /  {note.evidence_name}")
-            title.setObjectName("sectionLabel")
-            self.notes_layout.addWidget(title)
-            excerpt = QLabel(f"{note.case_code}  ·  {note.note.replace(chr(10), ' ')[:100]}")
-            excerpt.setObjectName("muted")
+            title.setObjectName("activityTitle")
+            excerpt = QLabel(
+                f"{note.case_code}  ·  {note.note.replace(chr(10), ' ')[:112]}"
+            )
+            excerpt.setObjectName("activityExcerpt")
             excerpt.setWordWrap(True)
-            self.notes_layout.addWidget(excerpt)
+            row_layout.addWidget(title)
+            row_layout.addWidget(excerpt)
+            self.notes_layout.addWidget(row)
 
         if not cases:
-            empty = QLabel("Archiwum jest puste. Dodane akta pojawią się tutaj.")
-            empty.setObjectName("muted")
+            empty = QLabel(
+                "Otwórz sprawę z kartoteki. Ostatnio odwiedzone akta znajdziesz tutaj."
+            )
+            empty.setObjectName("emptyActivity")
+            empty.setWordWrap(True)
             self.recent_layout.addWidget(empty)
         status_labels = {
             "active": "W TOKU",
@@ -264,13 +281,14 @@ class DashboardPage(QWidget):
             "solved": "ZAMKNIĘTA",
             "archived": "W ARCHIWUM",
         }
-        for case in cases[:2]:
+        for case in cases[:3]:
             row = QPushButton(
-                f"{case.title}\n{case.case_code}  ·  {status_labels.get(case.status, case.status.upper())}"
+                f"{case.case_code}     {case.title}     ·     "
+                f"{status_labels.get(case.status, case.status.upper())}"
             )
             row.setObjectName("dashboardCaseRow")
             row.setCursor(Qt.CursorShape.PointingHandCursor)
-            row.setMinimumHeight(34)
+            row.setMinimumHeight(36)
             row.clicked.connect(lambda _checked=False, case_id=case.id: self.open_case.emit(case_id))
             self.recent_layout.addWidget(row)
 
@@ -290,7 +308,14 @@ class DashboardPage(QWidget):
 
     def _show_error(self, error_type: str) -> None:
         self._busy = False
-        self.active_text.setText("Archiwum jest chwilowo niedostępne.")
-        self.active_detail.setText(f"{error_type}. Sprawdź, czy lokalny PostgreSQL jest uruchomiony.")
+        self._has_loaded_state = True
+        self.archive_summary.setText("ARCHIWUM NIEDOSTĘPNE")
+        self.hero_label.setText("NIE MOŻNA OTWORZYĆ AKT")
+        self.active_text.setText("Lokalne archiwum jest niedostępne.")
+        self.active_detail.setText(
+            f"{error_type}. Sprawdź, czy PostgreSQL działa, i spróbuj ponownie."
+        )
+        self.hero_meta.setText("POŁĄCZENIE Z LOKALNĄ BAZĄ DANYCH")
+        self.open_button.setText("OTWÓRZ KARTOTEKĘ SPRAW")
         self.open_button.setEnabled(False)
         self._render_activity([], [])

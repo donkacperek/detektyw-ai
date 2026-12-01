@@ -15,9 +15,11 @@ class CaseArtwork(QWidget):
         parent: QWidget | None = None,
         *,
         image_name: str = "radio-studio.jpg",
+        tint_alpha: int = 50,
     ) -> None:
         super().__init__(parent)
         self.image_name = image_name
+        self.tint_alpha = max(0, min(255, tint_alpha))
         self.setMinimumSize(220, 170)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setAccessibleName("Fotografia z archiwum sprawy")
@@ -36,7 +38,7 @@ class CaseArtwork(QWidget):
             painter,
             self.image_name,
             bounds,
-            tint=QColor(14, 12, 11, 50),
+            tint=QColor(14, 12, 11, self.tint_alpha),
             corner_radius=5,
         )
 

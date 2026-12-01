@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QTimer, Qt, Signal
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -26,6 +26,7 @@ from app.ui.worker import AsyncRunner
 class CaseDetailPage(QWidget):
     back_requested = Signal()
     session_started = Signal()
+    case_loaded = Signal(object, str, str)
     interrogate_requested = Signal(object, object, str)
     evidence_requested = Signal(object)
     deduction_requested = Signal(object)
@@ -39,10 +40,10 @@ class CaseDetailPage(QWidget):
         self._busy = False
 
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(38, 20, 38, 24)
-        outer.setSpacing(13)
+        outer.setContentsMargins(32, 18, 32, 20)
+        outer.setSpacing(11)
         header = QHBoxLayout()
-        self.back_button = QPushButton("←  Archiwum spraw")
+        self.back_button = QPushButton("←  Wróć do kartoteki")
         self.back_button.setObjectName("quietButton")
         self.back_button.clicked.connect(self.back_requested.emit)
         header.addWidget(self.back_button)
@@ -56,6 +57,7 @@ class CaseDetailPage(QWidget):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.content_scroll = scroll
         host = QWidget()
         self.content = QVBoxLayout(host)
         self.content.setContentsMargins(0, 0, 12, 6)
@@ -113,22 +115,34 @@ class CaseDetailPage(QWidget):
         if requested_id != self.case_id:
             return
         self._clear_content()
+        self.content_scroll.verticalScrollBar().setValue(0)
         case = details.summary
         self.heading.setText(case.title)
         self.case_code.setText(f"AKTA  /  {case.case_code}")
         duration = f"{case.estimated_minutes} MIN" if case.estimated_minutes else "CZAS NIEZNANY"
         hero = QFrame()
-        hero.setObjectName("heroPanel")
-        hero.setMinimumHeight(222)
+        hero.setObjectName("caseDossierHero")
+        hero.setMinimumHeight(236)
+        hero.setMaximumHeight(280)
         hero_layout = QHBoxLayout(hero)
         hero_layout.setContentsMargins(0, 0, 0, 0)
         hero_layout.setSpacing(0)
         copy = QVBoxLayout()
-        copy.setContentsMargins(24, 20, 22, 20)
-        copy.setSpacing(9)
-        eyebrow = QLabel(f"{case.case_code}   ·   POZIOM {case.difficulty}/5   ·   {duration}")
+        copy.setContentsMargins(25, 20, 22, 19)
+        copy.setSpacing(8)
+        eyebrow = QLabel(f"AKTA ŚLEDCZE  /  {case.case_code}")
         eyebrow.setObjectName("heroEyebrow")
         copy.addWidget(eyebrow)
+        status_text = {
+            "available": "DO PODJĘCIA",
+            "active": "W TOKU",
+            "solved": "ZAMKNIĘTA",
+            "archived": "W ARCHIWUM",
+        }.get(case.status, case.status.upper())
+        status = QLabel(status_text)
+        status.setObjectName("dossierStatus")
+        status.setProperty("caseStatus", case.status)
+        copy.addWidget(status, 0, Qt.AlignmentFlag.AlignLeft)
         title = QLabel(case.title)
         title.setObjectName("heroTitle")
         title.setWordWrap(True)
@@ -137,30 +151,49 @@ class CaseDetailPage(QWidget):
         synopsis.setObjectName("heroBody")
         synopsis.setWordWrap(True)
         copy.addWidget(synopsis, 1)
-        hero_layout.addLayout(copy, 3)
+        hero_layout.addLayout(copy, 6)
         art_frame = QFrame()
         art_frame.setObjectName("heroArtFrame")
         art_frame.setMinimumWidth(250)
-        art = CaseArtwork(art_frame)
+        art = CaseArtwork(art_frame, image_name="radio-studio.jpg", tint_alpha=150)
         art_layout = QVBoxLayout(art_frame)
         art_layout.setContentsMargins(0, 0, 0, 0)
         art_layout.addWidget(art)
-        hero_layout.addWidget(art_frame, 2)
+        hero_layout.addWidget(art_frame, 5)
         self.content.addWidget(hero)
+
+        facts = QFrame()
+        facts.setObjectName("caseFacts")
+        facts_layout = QHBoxLayout(facts)
+        facts_layout.setContentsMargins(16, 11, 16, 11)
+        facts_layout.setSpacing(0)
+        first_location = details.locations[0].name if details.locations else "Nieustalone"
+        self._add_fact(facts_layout, "LOKACJA W AKTACH", first_location)
+        self._add_fact(facts_layout, "TRUDNOŚĆ", f"{case.difficulty} / 5")
+        self._add_fact(facts_layout, "SZACOWANY CZAS", duration)
+        self._add_fact(facts_layout, "DOWODY", f"{len(details.evidence):02d}")
+        self._add_fact(facts_layout, "POSTACIE", f"{len(details.characters):02d}", last=True)
+        self.content.addWidget(facts)
 
         self.content.addWidget(
             self._people_section(details.characters, case.id, details.session_is_active)
         )
         self.content.addWidget(self._location_section(details))
         self.content.addWidget(self._evidence_section(details))
-        self.start_button.setEnabled(True)
+        self.start_button.setEnabled(case.status not in {"solved", "archived"})
         self.evidence_button.setEnabled(True)
         self.deduction_button.setEnabled(True)
         self.timeline_button.setEnabled(True)
         self.journal_button.setEnabled(True)
         self.start_button.setText(
-            "Kontynuuj śledztwo" if details.active_session_id is not None else "Rozpocznij śledztwo"
+            "Kontynuuj śledztwo"
+            if details.active_session_id is not None
+            else "Rozpocznij śledztwo"
+            if case.status not in {"solved", "archived"}
+            else "Sprawa zamknięta"
         )
+        self.case_loaded.emit(case.id, case.case_code, case.title)
+        QTimer.singleShot(0, lambda: self.content_scroll.verticalScrollBar().setValue(0))
 
     def _people_section(
         self,
@@ -243,6 +276,24 @@ class CaseDetailPage(QWidget):
         return panel
 
     @staticmethod
+    def _add_fact(layout: QHBoxLayout, label_text: str, value_text: str, last: bool = False) -> None:
+        cell = QVBoxLayout()
+        cell.setSpacing(4)
+        label = QLabel(label_text)
+        label.setObjectName("factLabel")
+        value = QLabel(value_text)
+        value.setObjectName("factValue")
+        value.setWordWrap(True)
+        cell.addWidget(label)
+        cell.addWidget(value)
+        layout.addLayout(cell, 1)
+        if not last:
+            divider = QFrame()
+            divider.setObjectName("factDivider")
+            divider.setFixedWidth(1)
+            layout.addWidget(divider)
+
+    @staticmethod
     def _section_frame() -> QFrame:
         frame = QFrame()
         frame.setObjectName("panel")
@@ -314,3 +365,5 @@ class CaseDetailPage(QWidget):
         self.start_button.setEnabled(False)
         self.evidence_button.setEnabled(False)
         self.deduction_button.setEnabled(False)
+        self.timeline_button.setEnabled(False)
+        self.journal_button.setEnabled(False)

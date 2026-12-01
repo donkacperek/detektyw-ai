@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -11,6 +12,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QVBoxLayout,
     QWidget,
@@ -49,15 +51,26 @@ class AISettingsPage(QWidget):
         super().__init__(parent)
         self.async_runner = async_runner
 
-        root = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        scroll = QScrollArea()
+        scroll.setObjectName("settingsScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        host = QWidget()
+        root = QVBoxLayout(host)
         root.setContentsMargins(34, 26, 34, 30)
         root.setSpacing(16)
+        scroll.setWidget(host)
+        outer.addWidget(scroll)
 
         title = QLabel("Ustawienia AI")
         title.setObjectName("pageTitle")
         root.addWidget(title)
         description = QLabel(
-            "Wybierz dostawcę online i zapisz jego klucz API. Od tej chwili pytania nie będą wymagały osobnych potwierdzeń."
+            "Wybierz model przesłuchań i ustaw jego limity. Klucze API przechowuje systemowy magazyn Windows."
         )
         description.setObjectName("muted")
         description.setWordWrap(True)
@@ -72,7 +85,8 @@ class AISettingsPage(QWidget):
         self.provider_combo = QComboBox()
         for label, code in PROVIDERS:
             self.provider_combo.addItem(label, code)
-        self._last_provider = self.provider_combo.currentData()
+        self.provider_combo.setCurrentIndex(self.provider_combo.findData("simulated"))
+        self._last_provider = None
         connection_form.addRow("Dostawca", self.provider_combo)
 
         model_row = QHBoxLayout()
