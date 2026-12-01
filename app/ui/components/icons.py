@@ -4,7 +4,7 @@ from PySide6.QtCore import QPointF, QSize, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 
 
-def icon(name: str, color: str = "#b8aa91", size: int = 20) -> QIcon:
+def icon(name: str, color: str = "#8a8582", size: int = 20) -> QIcon:
     pixmap = QPixmap(QSize(size, size))
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)

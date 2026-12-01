@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.services.cases.bootstrap import initialize_local_data
+from app.ui.components.atmosphere import AtmosphereSurface
 from app.ui.components.icons import icon
 from app.ui.pages.ai_settings import AISettingsPage
 from app.ui.pages.case_detail import CaseDetailPage
@@ -53,7 +54,7 @@ class MainWindow(QMainWindow):
         self._database_is_ready = False
         self.current_case_id = None
         self._build_layout()
-        self.database_status.setText("ARCHIWUM  ·  SPRAWDZAM")
+        self.database_status.setText("Łączę z archiwum…")
         self.database_status.setToolTip("Łączę z lokalnym PostgreSQL.")
         self.async_runner.submit(
             initialize_local_data, self._database_ready, self._database_failed
@@ -68,29 +69,24 @@ class MainWindow(QMainWindow):
 
         sidebar = QFrame()
         sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(238)
+        sidebar.setFixedWidth(240)
         sidebar_layout = QVBoxLayout(sidebar)
-        sidebar_layout.setContentsMargins(17, 20, 17, 15)
-        sidebar_layout.setSpacing(7)
+        sidebar_layout.setContentsMargins(0, 26, 0, 18)
+        sidebar_layout.setSpacing(2)
 
-        brand_row = QHBoxLayout()
-        brand_row.setSpacing(11)
-        brand_mark = QLabel("A")
-        brand_mark.setObjectName("brandMark")
-        brand_row.addWidget(brand_mark, 0, Qt.AlignmentFlag.AlignTop)
         brand_copy = QVBoxLayout()
-        brand_copy.setSpacing(1)
-        wordmark = QLabel("AI DETEKTYW")
+        brand_copy.setContentsMargins(24, 0, 20, 0)
+        brand_copy.setSpacing(0)
+        wordmark = QLabel("AI Detektyw")
         wordmark.setObjectName("wordmark")
-        subbrand = QLabel("BIURO ŚLEDCZE  /  LOKALNIE")
+        subbrand = QLabel("Biuro spraw niewyjaśnionych")
         subbrand.setObjectName("brandSubtitle")
         brand_copy.addWidget(wordmark)
         brand_copy.addWidget(subbrand)
-        brand_row.addLayout(brand_copy, 1)
-        sidebar_layout.addLayout(brand_row)
-        sidebar_layout.addSpacing(24)
+        sidebar_layout.addLayout(brand_copy)
+        sidebar_layout.addSpacing(34)
 
-        sidebar_layout.addWidget(self._group_label("BIURKO"))
+        sidebar_layout.addWidget(self._group_label("Biurko"))
         self.nav_dashboard = self._nav_button("Gabinet", "home")
         self.nav_cases = self._nav_button("Kartoteka spraw", "archive")
         self.nav_detail = self._nav_button("Akta sprawy", "file")
@@ -100,8 +96,8 @@ class MainWindow(QMainWindow):
         for button in (self.nav_dashboard, self.nav_cases, self.nav_detail):
             sidebar_layout.addWidget(button)
 
-        sidebar_layout.addSpacing(15)
-        sidebar_layout.addWidget(self._group_label("NARZĘDZIA ŚLEDCZE"))
+        sidebar_layout.addSpacing(22)
+        sidebar_layout.addWidget(self._group_label("Śledztwo"))
         self.nav_evidence = self._nav_button("Archiwum dowodów", "evidence")
         self.nav_deduction = self._nav_button("Tablica dedukcji", "board")
         self.nav_timeline = self._nav_button("Chronologia", "timeline")
@@ -120,14 +116,17 @@ class MainWindow(QMainWindow):
             sidebar_layout.addWidget(button)
 
         sidebar_layout.addStretch(1)
-        self.active_case_button = QPushButton("Wybierz akta w kartotece")
+        self.active_case_button = QPushButton("  Nie wybrano sprawy")
         self.active_case_button.setObjectName("activeCaseCard")
-        self.active_case_button.setIcon(icon("file", "#c2a77b", 17))
+        self.active_case_button.setIcon(icon("file", "#e25a52", 17))
         self.active_case_button.setIconSize(QSize(18, 18))
         self.active_case_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.active_case_button.setToolTip("Otwórz ostatnio wybrane akta")
         self.active_case_button.clicked.connect(self._open_selected_case)
-        sidebar_layout.addWidget(self.active_case_button)
+        case_card_row = QHBoxLayout()
+        case_card_row.setContentsMargins(16, 0, 16, 10)
+        case_card_row.addWidget(self.active_case_button)
+        sidebar_layout.addLayout(case_card_row)
 
         self.nav_ai = self._nav_button("Ustawienia AI", "settings")
         self.nav_ai.clicked.connect(lambda: self._show_page(3))
@@ -141,33 +140,27 @@ class MainWindow(QMainWindow):
         self.reduce_motion.toggled.connect(self._set_reduced_motion)
         sidebar_layout.addWidget(self.reduce_motion)
 
-        local_tag = QLabel("●  AKTA PRZECHOWYWANE NA TYM KOMPUTERZE")
+        footer = QVBoxLayout()
+        footer.setContentsMargins(24, 10, 20, 0)
+        footer.setSpacing(3)
+        self.database_status = QLabel("Łączę z archiwum…")
+        self.database_status.setObjectName("connectionBadge")
+        footer.addWidget(self.database_status)
+        local_tag = QLabel("Akta są zapisywane tylko na tym komputerze.")
         local_tag.setObjectName("localStorageNote")
         local_tag.setWordWrap(True)
-        sidebar_layout.addWidget(local_tag)
+        footer.addWidget(local_tag)
+        footer_rule = QFrame()
+        footer_rule.setObjectName("sidebarRule")
+        footer_rule.setFixedHeight(1)
+        sidebar_layout.addWidget(footer_rule)
+        sidebar_layout.addLayout(footer)
 
-        content = QWidget()
+        content = AtmosphereSurface()
         content.setObjectName("contentArea")
         content_layout = QVBoxLayout(content)
         content_layout.setContentsMargins(0, 0, 0, 0)
         content_layout.setSpacing(0)
-        topbar = QFrame()
-        topbar.setObjectName("topbar")
-        topbar.setFixedHeight(58)
-        topbar_layout = QHBoxLayout(topbar)
-        topbar_layout.setContentsMargins(29, 0, 28, 0)
-        self.page_name = QLabel("GABINET")
-        self.page_name.setObjectName("eyebrow")
-        topbar_layout.addWidget(self.page_name)
-        topbar_layout.addStretch(1)
-        topbar_meta = QLabel("WYDZIAŁ SPRAW NIEWYJAŚNIONYCH")
-        topbar_meta.setObjectName("monoMeta")
-        topbar_layout.addWidget(topbar_meta)
-        topbar_layout.addSpacing(18)
-        self.database_status = QLabel("ARCHIWUM  ·  SPRAWDZAM")
-        self.database_status.setObjectName("connectionBadge")
-        topbar_layout.addWidget(self.database_status)
-        content_layout.addWidget(topbar)
 
         self.pages = QStackedWidget()
         self.pages.setObjectName("pages")
@@ -234,13 +227,13 @@ class MainWindow(QMainWindow):
         button.setIconSize(QSize(18, 18))
         button.setCheckable(True)
         button.setCursor(Qt.CursorShape.PointingHandCursor)
-        button.setMinimumHeight(42)
+        button.setMinimumHeight(40)
         button.setToolTip(title)
         return button
 
     def _show_page(self, index: int) -> None:
         self.pages.setCurrentIndex(index)
-        self.page_name.setText(PAGE_NAMES[index].upper())
+
         button_pages = {
             self.nav_dashboard: 0,
             self.nav_cases: 1,
@@ -258,7 +251,7 @@ class MainWindow(QMainWindow):
             button.setIcon(
                 icon(
                     str(button.property("glyph")),
-                    "#d2b988" if active else "#aaa397",
+                    "#e25a52" if active else "#807b78",
                 )
             )
             button.style().unpolish(button)
@@ -288,7 +281,7 @@ class MainWindow(QMainWindow):
             self.nav_journal,
         ):
             button.setEnabled(True)
-        self.active_case_button.setText("  OSTATNIE AKTA\n  Otwórz wybraną sprawę")
+        self.active_case_button.setText("  Ostatnie akta\n  Otwórz wybraną sprawę")
         self.active_case_button.setToolTip("Otwórz ostatnio wybrane akta")
         settings = QSettings()
         try:
@@ -302,7 +295,7 @@ class MainWindow(QMainWindow):
         self.case_detail.show_case(case_id)
 
     def _case_context_updated(self, _case_id: object, case_code: str, title: str) -> None:
-        self.active_case_button.setText(f"  {case_code}  /  AKTA\n  {title}")
+        self.active_case_button.setText(f"  {title}\n  Sprawa {case_code}")
         self.active_case_button.setToolTip(f"Otwórz akta {case_code}: {title}")
 
     def _open_interrogation(self, case_id: object, character_id: object, character_kind: str) -> None:
@@ -357,6 +350,7 @@ class MainWindow(QMainWindow):
         QSettings().setValue("accessibility/reduce-motion", enabled)
         if hasattr(self, "case_library"):
             self.case_library.board.set_reduced_motion(enabled)
+            self.dashboard.set_reduced_motion(enabled)
 
     def _refresh_pages(self) -> None:
         self.dashboard.reload()
@@ -369,7 +363,7 @@ class MainWindow(QMainWindow):
 
     def _database_ready(self, database_name: str) -> None:
         self._database_is_ready = True
-        self.database_status.setText("ARCHIWUM  ·  GOTOWE")
+        self.database_status.setText("●  Archiwum gotowe")
         self.database_status.setToolTip(f"Lokalny PostgreSQL: {database_name}")
         self.database_status.setObjectName("statusGood")
         self.database_status.style().unpolish(self.database_status)
@@ -379,7 +373,7 @@ class MainWindow(QMainWindow):
             self.ai_settings.reload()
 
     def _database_failed(self, error_type: str) -> None:
-        self.database_status.setText("ARCHIWUM  ·  OFFLINE")
+        self.database_status.setText("●  Archiwum niedostępne")
         self.database_status.setToolTip(
             f"Nie udało się połączyć z lokalnym PostgreSQL ({error_type}). Sprawdź Docker Desktop."
         )

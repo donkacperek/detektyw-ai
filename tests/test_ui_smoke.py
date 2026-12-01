@@ -25,8 +25,8 @@ def test_main_window_loads_and_reports_database_connection():
 
     assert window.windowTitle() == "AI DETEKTYW"
     assert window.pages.count() == 9
-    assert window.database_status.text().startswith("BAZA  /  GOTOWA")
-    assert "AKT WIDOCZNYCH" in window.case_library.result_label.text()
+    assert window.database_status.text().endswith("Archiwum gotowe")
+    assert window.case_library.result_label.text().startswith("Widoczne akta:")
 
     window.nav_cases.click()
     QTimer.singleShot(350, event_loop.quit)
@@ -65,7 +65,7 @@ def test_main_window_loads_and_reports_database_connection():
         )
     )
     assert not hasattr(window.interrogation, "external_consent")
-    assert "TRYB ONLINE" in window.interrogation.privacy_notice.text()
+    assert "Tryb online" in window.interrogation.privacy_notice.text()
     assert "do 12 ostatnich" in window.interrogation.privacy_notice.text()
 
     window.nav_ai.click()
@@ -79,13 +79,13 @@ def test_main_window_loads_and_reports_database_connection():
     QTimer.singleShot(300, event_loop.quit)
     event_loop.exec()
     assert window.pages.currentIndex() == 7
-    assert window.timeline.case_meta.text().startswith("AID-001")
+    assert window.timeline.case_meta.text() == "Cisza przed północą"
 
     window._open_journal(case_id)
     QTimer.singleShot(300, event_loop.quit)
     event_loop.exec()
     assert window.pages.currentIndex() == 8
-    assert window.journal.case_meta.text().startswith("AID-001")
+    assert window.journal.case_meta.text() == "Cisza przed północą"
 
     window.close()
     application.processEvents()

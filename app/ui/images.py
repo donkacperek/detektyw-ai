@@ -76,19 +76,15 @@ def _cork_surface(width: int, height: int) -> QPixmap:
     cropped = scaled.copy(x, y, width, height)
 
     painter = QPainter(cropped)
-    painter.fillRect(QRectF(0, 0, width, height), QColor(34, 23, 16, 76))
+    # A dim office: the cork sinks into shadow and one pool of lamplight
+    # falls on the upper middle of the board, where the files are pinned.
+    painter.fillRect(QRectF(0, 0, width, height), QColor(14, 12, 12, 150))
 
-    light = QLinearGradient(0, 0, width, height)
-    light.setColorAt(0, QColor(214, 175, 124, 42))
-    light.setColorAt(0.48, QColor(81, 53, 35, 10))
-    light.setColorAt(1, QColor(8, 7, 6, 52))
-    painter.fillRect(QRectF(0, 0, width, height), light)
-
-    vignette = QRadialGradient(width * 0.48, height * 0.42, max(width, height) * 0.8)
-    vignette.setColorAt(0, QColor(255, 221, 170, 12))
-    vignette.setColorAt(0.68, QColor(52, 31, 19, 10))
-    vignette.setColorAt(1, QColor(12, 8, 6, 92))
-    painter.fillRect(QRectF(0, 0, width, height), vignette)
+    lamp = QRadialGradient(width * 0.5, height * 0.3, max(width, height) * 0.62)
+    lamp.setColorAt(0, QColor(255, 214, 160, 34))
+    lamp.setColorAt(0.5, QColor(40, 30, 22, 0))
+    lamp.setColorAt(1, QColor(8, 9, 11, 150))
+    painter.fillRect(QRectF(0, 0, width, height), lamp)
 
     grain = QImage(96, 96, QImage.Format.Format_ARGB32_Premultiplied)
     grain.fill(Qt.GlobalColor.transparent)

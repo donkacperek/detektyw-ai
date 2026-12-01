@@ -25,6 +25,7 @@ from app.services.cases.journal import (
     list_case_journal,
     save_journal_entry,
 )
+from app.ui.components.choice_row import ChoiceRow
 from app.ui.components.paper_frame import PaperFrame
 from app.ui.worker import AsyncRunner
 
@@ -51,46 +52,45 @@ class JournalPage(QWidget):
         self._busy = False
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(34, 18, 34, 22)
-        root.setSpacing(12)
+        root.setContentsMargins(40, 20, 40, 24)
+        root.setSpacing(14)
         header = QHBoxLayout()
-        back = QPushButton("←  Wróć do akt sprawy")
+        back = QPushButton("←  Akta sprawy")
         back.setObjectName("quietButton")
         back.clicked.connect(self.back_requested.emit)
         header.addWidget(back)
         header.addStretch(1)
-        self.case_meta = QLabel("DZIENNIK DETEKTYWA")
+        self.case_meta = QLabel("")
         self.case_meta.setObjectName("monoMeta")
         header.addWidget(self.case_meta)
         root.addLayout(header)
 
         heading = QHBoxLayout()
         titles = QVBoxLayout()
-        eyebrow = QLabel("OSOBISTE ZAPISKI  /  PRZECHOWYWANE LOKALNIE")
-        eyebrow.setObjectName("eyebrow")
-        titles.addWidget(eyebrow)
+        titles.setSpacing(4)
         title = QLabel("Dziennik detektywa")
-        title.setObjectName("displayTitle")
+        title.setObjectName("pageTitle")
         titles.addWidget(title)
-        heading.addLayout(titles, 1)
-        self.new_button = QPushButton("NOWY WPIS")
-        self.new_button.setObjectName("secondaryButton")
-        self.new_button.clicked.connect(self._new_entry)
-        heading.addWidget(self.new_button)
-        root.addLayout(heading)
-
         self.status = QLabel("Zapiski pozostają na tym komputerze.")
         self.status.setObjectName("muted")
-        root.addWidget(self.status)
+        titles.addWidget(self.status)
+        heading.addLayout(titles, 1)
+        self.new_button = QPushButton("Nowy wpis")
+        self.new_button.setObjectName("secondaryButton")
+        self.new_button.clicked.connect(self._new_entry)
+        heading.addWidget(self.new_button, 0, Qt.AlignmentFlag.AlignBottom)
+        root.addLayout(heading)
+        root.addSpacing(6)
 
         body = QHBoxLayout()
-        body.setSpacing(14)
+        body.setSpacing(24)
         list_frame = QFrame()
-        list_frame.setObjectName("panel")
-        list_frame.setFixedWidth(365)
+        list_frame.setObjectName("plainSection")
+        list_frame.setFixedWidth(320)
         list_layout = QVBoxLayout(list_frame)
-        list_layout.setContentsMargins(12, 12, 12, 12)
-        list_title = QLabel("WPISY W AKTACH")
+        list_layout.setContentsMargins(0, 0, 0, 0)
+        list_layout.setSpacing(8)
+        list_title = QLabel("Wpisy")
         list_title.setObjectName("sectionLabel")
         list_layout.addWidget(list_title)
         scroll = QScrollArea()
@@ -98,8 +98,8 @@ class JournalPage(QWidget):
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.list_host = QWidget()
         self.list_layout = QVBoxLayout(self.list_host)
-        self.list_layout.setContentsMargins(0, 3, 0, 3)
-        self.list_layout.setSpacing(6)
+        self.list_layout.setContentsMargins(0, 0, 8, 0)
+        self.list_layout.setSpacing(2)
         self.list_layout.addStretch(1)
         scroll.setWidget(self.list_host)
         list_layout.addWidget(scroll, 1)
@@ -108,9 +108,10 @@ class JournalPage(QWidget):
         sheet = PaperFrame()
         sheet.setObjectName("journalSheet")
         edit = QVBoxLayout(sheet)
-        edit.setContentsMargins(25, 22, 25, 20)
-        edit.setSpacing(10)
+        edit.setContentsMargins(36, 30, 36, 26)
+        edit.setSpacing(12)
         self.title_input = QLineEdit()
+        self.title_input.setObjectName("journalTitle")
         self.title_input.setMaxLength(200)
         self.title_input.setPlaceholderText("Tytuł zapisku")
         edit.addWidget(self.title_input)
@@ -131,11 +132,11 @@ class JournalPage(QWidget):
         self.save_status = QLabel("Wybierz wpis albo utwórz nowy.")
         self.save_status.setObjectName("muted")
         actions.addWidget(self.save_status, 1)
-        self.delete_button = QPushButton("USUŃ WPIS")
+        self.delete_button = QPushButton("Usuń wpis")
         self.delete_button.setObjectName("quietButton")
         self.delete_button.clicked.connect(self._delete_entry)
         actions.addWidget(self.delete_button)
-        self.save_button = QPushButton("ZAPISZ W DZIENNIKU")
+        self.save_button = QPushButton("Zapisz wpis")
         self.save_button.setObjectName("primaryButton")
         self.save_button.clicked.connect(self._save_entry)
         actions.addWidget(self.save_button)
@@ -166,8 +167,8 @@ class JournalPage(QWidget):
         self._journal = journal
         self.case_id = journal.case_id
         self._entries = journal.entries
-        self.case_meta.setText(f"{journal.case_code}  /  {journal.case_title}")
-        self.status.setText(f"{len(journal.entries):02d} WPISÓW  ·  AKTA PRZECHOWYWANE NA TYM KOMPUTERZE")
+        self.case_meta.setText(journal.case_title)
+        self.status.setText(f"Wpisów w dzienniku: {len(journal.entries)}. Zapiski zostają na tym komputerze.")
         self.evidence_combo.clear()
         self.evidence_combo.addItem("Bez powiązanego dowodu", None)
         for evidence_id, code, name in journal.evidence:
@@ -197,16 +198,13 @@ class JournalPage(QWidget):
             empty.setWordWrap(True)
             self.list_layout.insertWidget(0, empty)
         for entry in self._entries:
-            date = entry.created_at.astimezone().strftime("%d.%m.%Y  ·  %H:%M")
-            button = QPushButton(
-                f"{TYPE_LABELS.get(entry.note_type, 'Notatka').upper()}  /  {date}\n{entry.title}\n"
-                f"{entry.content.replace(chr(10), ' ')[:100]}"
+            date = entry.created_at.astimezone().strftime("%d.%m.%Y, %H:%M")
+            button = ChoiceRow(
+                entry.title,
+                f"{TYPE_LABELS.get(entry.note_type, 'Notatka')}, {date}",
+                object_name="journalChoice",
             )
-            button.setObjectName("journalChoice")
-            button.setProperty("selected", entry.id == self._selected_id)
-            button.setMinimumHeight(82)
-            button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.set_selected(entry.id == self._selected_id)
             button.clicked.connect(lambda _checked=False, value=entry: self._select(value))
             self.list_layout.insertWidget(self.list_layout.count() - 1, button)
 
@@ -220,7 +218,7 @@ class JournalPage(QWidget):
             None,
         ) if self._journal else None
         self.evidence_combo.setCurrentIndex(max(0, self.evidence_combo.findData(evidence_id)))
-        self.save_status.setText(f"ZAPISANO  /  {entry.created_at.astimezone().strftime('%d.%m.%Y · %H:%M')}")
+        self.save_status.setText(f"Zapisano {entry.created_at.astimezone().strftime('%d.%m.%Y o %H:%M')}")
         self._set_editing(True)
         self._render_list()
 
@@ -230,7 +228,7 @@ class JournalPage(QWidget):
         self.content_input.clear()
         self.type_combo.setCurrentIndex(0)
         self.evidence_combo.setCurrentIndex(0)
-        self.save_status.setText("NOWY WPIS  /  ZAPISZ, ABY DODAĆ GO DO AKT")
+        self.save_status.setText("Nowy wpis. Zapisz go, aby trafił do akt.")
         self._set_editing(self.case_id is not None)
         self._render_list()
 
@@ -242,7 +240,7 @@ class JournalPage(QWidget):
 
     def _mark_unsaved(self, _value=None) -> None:
         if self.title_input.isEnabled() and not self._busy:
-            self.save_status.setText("NIEZAPISANE ZMIANY")
+            self.save_status.setText("Niezapisane zmiany")
 
     def _save_entry(self) -> None:
         if self.case_id is None or self._busy:
@@ -274,7 +272,7 @@ class JournalPage(QWidget):
         self._busy = False
         self._focus_id = entry_id
         self._selected_id = entry_id
-        self.save_status.setText("ZAPISANO W LOKALNYCH AKTACH")
+        self.save_status.setText("Zapisano w aktach")
         self._set_editing(True)
         self.async_runner.submit(lambda: list_case_journal(case_id), self._loaded, self._failed)
 

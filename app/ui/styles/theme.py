@@ -34,6 +34,9 @@ def register_app_fonts() -> None:
 def load_dark_theme() -> str:
     stylesheet = Path(__file__).with_name("dark.qss").read_text(encoding="utf-8")
     replacements = {
+        "@BORDER_STRONG@": COLORS["border_strong"],
+        "@ACCENT_INK@": COLORS["accent_ink"],
+        "@OXBLOOD@": COLORS["oxblood"],
         "@CANVAS@": COLORS["canvas"],
         "@SIDEBAR@": COLORS["sidebar"],
         "@SURFACE@": COLORS["surface"],

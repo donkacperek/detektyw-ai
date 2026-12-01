@@ -49,20 +49,17 @@ class CaseLibraryPage(QWidget):
         self._search_timer.timeout.connect(self._load)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(32, 21, 32, 22)
-        layout.setSpacing(13)
+        layout.setContentsMargins(40, 30, 40, 24)
+        layout.setSpacing(16)
 
         heading = QHBoxLayout()
         heading.setSpacing(18)
         title_block = QVBoxLayout()
-        title_block.setSpacing(1)
-        eyebrow = QLabel("ARCHIWUM ŚLEDCZE  /  AKTA LOKALNE")
-        eyebrow.setObjectName("eyebrow")
-        title_block.addWidget(eyebrow)
-        title = QLabel("Tablica spraw")
-        title.setObjectName("displayTitle")
+        title_block.setSpacing(4)
+        title = QLabel("Kartoteka spraw")
+        title.setObjectName("pageTitle")
         title_block.addWidget(title)
-        subtitle = QLabel("Przeszukuj akta. Przeciągnij je, by ułożyć własną kartotekę.")
+        subtitle = QLabel("Przeciągaj teczki, by ułożyć je po swojemu. Kliknięcie otwiera akta.")
         subtitle.setObjectName("muted")
         title_block.addWidget(subtitle)
         heading.addLayout(title_block, 1)
@@ -90,17 +87,18 @@ class CaseLibraryPage(QWidget):
         self.difficulty_filter.currentIndexChanged.connect(self._apply_filter)
         controls.addWidget(self.difficulty_filter)
         heading.addLayout(controls)
+        heading.setAlignment(controls, Qt.AlignmentFlag.AlignBottom)
         layout.addLayout(heading)
 
         board_bar = QHBoxLayout()
-        self.result_label = QLabel("ŁĄCZĘ Z LOKALNYM ARCHIWUM…")
+        self.result_label = QLabel("Łączę z archiwum…")
         self.result_label.setObjectName("monoMeta")
         board_bar.addWidget(self.result_label)
         board_bar.addSpacing(10)
-        self.hint = QLabel("PRZECIĄGNIJ  ·  PRAWY KLIK: WARSTWA  ·  KÓŁKO: ZOOM")
+        self.hint = QLabel("Kółko myszy przybliża, prawy przycisk zmienia warstwę.")
         self.hint.setObjectName("boardHint")
         board_bar.addWidget(self.hint, 1)
-        self.continue_button = QPushButton("KONTYNUUJ AKTYWNĄ SPRAWĘ  →")
+        self.continue_button = QPushButton("Kontynuuj sprawę w toku")
         self.continue_button.setObjectName("quietButton")
         self.continue_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.continue_button.setVisible(False)
@@ -111,7 +109,7 @@ class CaseLibraryPage(QWidget):
         self.zoom_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.zoom_label.setMinimumWidth(46)
         board_bar.addWidget(self.zoom_label)
-        zoom_button = QPushButton("RESET ZOOM")
+        zoom_button = QPushButton("Dopasuj widok")
         zoom_button.setObjectName("secondaryButton")
         zoom_button.setCursor(Qt.CursorShape.PointingHandCursor)
         zoom_button.clicked.connect(self._reset_zoom)
@@ -131,7 +129,7 @@ class CaseLibraryPage(QWidget):
 
     def _load(self) -> None:
         query = self.search.text().strip()
-        self.result_label.setText("ODCZYT AKT…")
+        self.result_label.setText("Odczyt akt…")
         self.async_runner.submit(lambda: list_cases(query), self._show_cases, self._show_error)
 
     def _show_cases(self, cases: list[CaseSummary]) -> None:
@@ -149,7 +147,7 @@ class CaseLibraryPage(QWidget):
             if (chosen == "all" or case.status == chosen)
             and (difficulty == "all" or case.difficulty == difficulty)
         ]
-        self.result_label.setText(f"{len(cases):02d} / {len(self._loaded_cases):02d} AKT")
+        self.result_label.setText(f"Widoczne akta: {len(cases)} z {len(self._loaded_cases)}")
         self.board.populate(cases)
         if not cases:
             empty = self.board.board_scene.addText(
@@ -158,7 +156,7 @@ class CaseLibraryPage(QWidget):
             empty.setFont(QFont("DM Serif Display", 18))
             empty.setDefaultTextColor(QColor("#e8dfd1"))
             empty.setPos(440, 265)
-            self.result_label.setText("BRAK WYNIKÓW")
+            self.result_label.setText("Brak akt pasujących do filtrów")
 
     def _reset_zoom(self) -> None:
         self.board.reset_zoom()
@@ -176,7 +174,7 @@ class CaseLibraryPage(QWidget):
         self._active_case_id = None
         self.continue_button.setVisible(False)
         self.board.populate([])
-        self.result_label.setText("ARCHIWUM NIEDOSTĘPNE")
+        self.result_label.setText("Archiwum niedostępne")
         error = self.board.board_scene.addText(
             f"NIE MOŻNA ODCZYTAĆ AKT\n{error_type}\nSprawdź lokalny PostgreSQL.",
         )

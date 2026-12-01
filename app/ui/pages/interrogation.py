@@ -29,6 +29,7 @@ from app.services.interrogations.queries import (
     get_interrogation_view,
 )
 from app.ui.components.character_portrait import CharacterPortrait
+from app.ui.components.paper_frame import PaperFrame
 from app.ui.worker import AsyncRunner
 
 
@@ -54,34 +55,31 @@ class InterrogationPage(QWidget):
         self._view_generation = 0
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(36, 18, 36, 24)
-        root.setSpacing(14)
+        root.setContentsMargins(40, 20, 40, 24)
+        root.setSpacing(16)
 
         header = QHBoxLayout()
-        self.back_button = QPushButton("←  Wróć do akt")
+        self.back_button = QPushButton("←  Akta sprawy")
         self.back_button.setObjectName("quietButton")
         self.back_button.clicked.connect(self.back_requested.emit)
         header.addWidget(self.back_button)
         header.addStretch(1)
-        self.case_label = QLabel("AKTA ŚLEDCZE  /  PRZESŁUCHANIE")
-        self.case_label.setObjectName("eyebrow")
+        self.case_label = QLabel("")
+        self.case_label.setObjectName("monoMeta")
         header.addWidget(self.case_label)
         root.addLayout(header)
 
         body = QHBoxLayout()
-        body.setSpacing(16)
+        body.setSpacing(28)
 
         dossier = QFrame()
-        dossier.setObjectName("dossierPanel")
+        dossier.setObjectName("plainSection")
         dossier.setMinimumWidth(220)
-        dossier.setMaximumWidth(285)
+        dossier.setMaximumWidth(280)
         dossier_layout = QVBoxLayout(dossier)
-        dossier_layout.setContentsMargins(18, 20, 18, 18)
-        dossier_layout.setSpacing(12)
+        dossier_layout.setContentsMargins(0, 0, 0, 0)
+        dossier_layout.setSpacing(10)
 
-        dossier_label = QLabel("KARTA OSOBY")
-        dossier_label.setObjectName("eyebrow")
-        dossier_layout.addWidget(dossier_label)
         self.person_name = QLabel("Wczytywanie…")
         self.person_name.setObjectName("dossierName")
         self.person_name.setWordWrap(True)
@@ -91,7 +89,7 @@ class InterrogationPage(QWidget):
         self.person_role = QLabel("—")
         self.person_role.setObjectName("caseMeta")
         dossier_layout.addWidget(self.person_role)
-        self.person_state = QLabel("REAKCJA  ·  CZEKAM NA PIERWSZE PYTANIE")
+        self.person_state = QLabel("Czeka na pierwsze pytanie")
         self.person_state.setObjectName("eyebrow")
         self.person_state.setWordWrap(True)
         dossier_layout.addWidget(self.person_state)
@@ -113,48 +111,72 @@ class InterrogationPage(QWidget):
         body.addWidget(dossier)
 
         conversation = QVBoxLayout()
-        conversation.setSpacing(10)
+        conversation.setSpacing(12)
         conversation_header = QHBoxLayout()
-        transcript_title = QLabel("Protokół rozmowy")
-        transcript_title.setObjectName("panelTitle")
-        conversation_header.addWidget(transcript_title)
-        conversation_header.addStretch(1)
-        self.transcript_count = QLabel("NOWA ROZMOWA")
-        self.transcript_count.setObjectName("eyebrow")
-        conversation_header.addWidget(self.transcript_count)
+        conversation_header.setSpacing(12)
+        session_label = QLabel("Przesłuchanie")
+        session_label.setObjectName("muted")
+        conversation_header.addWidget(session_label)
         self.conversation_combo = QComboBox()
         self.conversation_combo.setObjectName("conversationSelector")
-        self.conversation_combo.setMinimumWidth(245)
+        self.conversation_combo.setMinimumWidth(280)
         self.conversation_combo.setAccessibleName("Poprzednie przesłuchania tej postaci")
         self.conversation_combo.currentIndexChanged.connect(self._conversation_changed)
         conversation_header.addWidget(self.conversation_combo)
-        self.new_conversation_button = QPushButton("NOWE PRZESŁUCHANIE +")
-        self.new_conversation_button.setObjectName("quietButton")
+        self.new_conversation_button = QPushButton("Nowe przesłuchanie")
+        self.new_conversation_button.setObjectName("secondaryButton")
         self.new_conversation_button.clicked.connect(self._new_conversation)
+        conversation_header.addStretch(1)
         conversation_header.addWidget(self.new_conversation_button)
         conversation.addLayout(conversation_header)
 
+        # The conversation is kept as a typed police record on paper.
+        self.protocol = PaperFrame(stamp="POUFNE")
+        self.protocol.setObjectName("protocolSheet")
+        protocol_layout = QVBoxLayout(self.protocol)
+        protocol_layout.setContentsMargins(40, 28, 18, 18)
+        protocol_layout.setSpacing(4)
+        protocol_head = QHBoxLayout()
+        protocol_title = QLabel("Protokół przesłuchania")
+        protocol_title.setObjectName("protocolTitle")
+        protocol_head.addWidget(protocol_title)
+        protocol_head.addStretch(1)
+        self.transcript_count = QLabel("Nowa rozmowa")
+        self.transcript_count.setObjectName("protocolMeta")
+        protocol_head.addWidget(self.transcript_count)
+        protocol_head.addSpacing(22)
+        protocol_layout.addLayout(protocol_head)
+        self.protocol_subject = QLabel("")
+        self.protocol_subject.setObjectName("protocolMeta")
+        protocol_layout.addWidget(self.protocol_subject)
+        protocol_rule = QFrame()
+        protocol_rule.setObjectName("protocolRule")
+        protocol_rule.setFixedHeight(1)
+        protocol_layout.addSpacing(10)
+        protocol_layout.addWidget(protocol_rule)
         self.transcript_scroll = QScrollArea()
         self.transcript_scroll.setObjectName("transcriptSurface")
         self.transcript_scroll.setWidgetResizable(True)
         self.transcript_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.transcript_host = QWidget()
         self.transcript_layout = QVBoxLayout(self.transcript_host)
-        self.transcript_layout.setContentsMargins(12, 14, 12, 14)
-        self.transcript_layout.setSpacing(10)
+        self.transcript_layout.setContentsMargins(0, 14, 22, 10)
+        self.transcript_layout.setSpacing(16)
         self.transcript_layout.addStretch(1)
         self.transcript_scroll.setWidget(self.transcript_host)
-        conversation.addWidget(self.transcript_scroll, 1)
+        protocol_layout.addWidget(self.transcript_scroll, 1)
+        conversation.addWidget(self.protocol, 1)
 
         input_panel = QFrame()
         input_panel.setObjectName("composerPanel")
         input_layout = QVBoxLayout(input_panel)
-        input_layout.setContentsMargins(14, 12, 14, 12)
-        input_layout.setSpacing(9)
+        input_layout.setContentsMargins(16, 14, 16, 14)
+        input_layout.setSpacing(10)
 
         evidence_row = QHBoxLayout()
-        evidence_label = QLabel("POKAŻ DOWÓD")
-        evidence_label.setObjectName("eyebrow")
+        evidence_row.setSpacing(12)
+        evidence_label = QLabel("Pokaż dowód")
+        evidence_label.setObjectName("muted")
         evidence_row.addWidget(evidence_label)
         self.evidence_combo = QComboBox()
         self.evidence_combo.setMinimumWidth(230)
@@ -170,13 +192,13 @@ class InterrogationPage(QWidget):
         input_layout.addWidget(self.question_input)
 
         send_row = QHBoxLayout()
-        self.send_status = QLabel("Ctrl + Enter wysyła pytanie  ·  protokół zapisuje się w aktach")
+        self.send_status = QLabel("Ctrl+Enter wysyła pytanie. Protokół zapisuje się w aktach.")
         self.send_status.setObjectName("muted")
         self.send_status.setWordWrap(True)
         send_row.addWidget(self.send_status, 1)
-        self.send_button = QPushButton("ZADAJ PYTANIE  →")
+        self.send_button = QPushButton("Zadaj pytanie")
         self.send_button.setObjectName("primaryButton")
-        self.send_button.setMinimumWidth(174)
+        self.send_button.setMinimumWidth(160)
         self.send_button.setMinimumHeight(42)
         self.send_button.clicked.connect(self._send)
         self.send_shortcut = QShortcut(QKeySequence("Ctrl+Return"), self.question_input)
@@ -289,22 +311,24 @@ class InterrogationPage(QWidget):
         self.conversation_id = view.conversation_id
         self.portrait.set_identity(view.character_name, view.kind)
         self.person_name.setText(view.character_name)
+        self.protocol_subject.setText(f"Osoba przesłuchiwana: {view.character_name}, {view.occupation[:1].lower()}{view.occupation[1:]}")
         role = "Podejrzany" if view.kind == "suspect" else "Świadek"
-        self.person_role.setText(f"{role.upper()}  ·  {view.occupation}")
+        self.person_role.setText(f"{role}, {view.occupation[:1].lower()}{view.occupation[1:]}")
         from app.services.interrogations.state import state_label
 
-        self.person_state.setText(f"REAKCJA  ·  {state_label(view.conversation_state).upper()}")
+        label = state_label(view.conversation_state)
+        self.person_state.setText(label[:1].upper() + label[1:])
         self.person_bio.setText(view.biography)
         provider_label = PROVIDER_LABELS.get(preferences.preferred_provider, preferences.preferred_provider)
         if preferences.preferred_provider == "simulated":
             self.privacy_notice.setProperty("mode", "offline")
             self.privacy_notice.setText(
-                "TRYB OFFLINE\nNic nie jest wysyłane przez internet. Protokół rozmowy zostaje na tym komputerze."
+                "Tryb offline. Nic nie jest wysyłane przez internet; protokół zostaje na tym komputerze."
             )
         else:
             self.privacy_notice.setProperty("mode", "online")
             self.privacy_notice.setText(
-                f"TRYB ONLINE  ·  {provider_label.upper()}\n"
+                f"Tryb online: {provider_label}.\n"
                 "Pytanie, profil tej osoby, pokazane dowody, jej pamięć i do 12 ostatnich wypowiedzi trafią do dostawcy. "
                 "Pozostałe akta i postępy pozostają lokalnie."
             )
@@ -314,12 +338,12 @@ class InterrogationPage(QWidget):
         self.evidence_combo.clear()
         self.evidence_combo.addItem("Nie pokazuj dowodu", None)
         for evidence in view.evidence:
-            self.evidence_combo.addItem(f"{evidence.code}  ·  {evidence.name}", evidence.code)
+            self.evidence_combo.addItem(f"{evidence.name}  ({evidence.code})", evidence.code)
         blocker = QSignalBlocker(self.conversation_combo)
         self.conversation_combo.clear()
         for item in view.conversations:
-            status = {"active": "W TOKU", "paused": "WZNÓW", "closed": "ARCHIWUM"}[item.status]
-            self.conversation_combo.addItem(f"{item.label}  ·  {status}", item.id)
+            status = {"active": "w toku", "paused": "wstrzymane", "closed": "zamknięte"}[item.status]
+            self.conversation_combo.addItem(f"{item.label}, {status}", item.id)
         if not view.conversations:
             self.conversation_combo.addItem("Brak wcześniejszych przesłuchań", None)
         if view.conversation_id is not None:
@@ -335,42 +359,42 @@ class InterrogationPage(QWidget):
 
     def _render_history(self, history: tuple[ConversationLine, ...], character_name: str) -> None:
         self._clear_transcript()
-        self.transcript_count.setText(f"{len(history):02d} WIADOMOŚCI" if history else "NOWA ROZMOWA")
+        self.transcript_count.setText(f"Wypowiedzi: {len(history)}" if history else "Nowa rozmowa")
         if not history:
             empty = QLabel("Protokół jest pusty. Zacznij od pytania o wieczór zdarzenia.")
-            empty.setObjectName("emptyTranscript")
+            empty.setObjectName("protocolEmpty")
             empty.setWordWrap(True)
             self.transcript_layout.insertWidget(0, empty)
             return
+        surname = character_name.split()[-1] if character_name.split() else character_name
         for line in history:
-            bubble = QFrame()
-            bubble.setObjectName("messageBubble")
-            bubble.setProperty("speaker", line.speaker)
-            bubble.setMaximumWidth(760)
-            content = QVBoxLayout(bubble)
-            content.setContentsMargins(14, 11, 14, 10)
-            content.setSpacing(5)
-            speaker = QLabel("DETEKTYW" if line.speaker == "detective" else character_name.upper())
-            speaker.setObjectName("messageSpeaker")
+            entry = QFrame()
+            entry.setObjectName("protocolEntry")
+            entry.setProperty("speaker", line.speaker)
+            row = QHBoxLayout(entry)
+            row.setContentsMargins(0, 0, 0, 0)
+            row.setSpacing(18)
+            # Typed records name the speaker in capitals, as a real protocol would.
+            who = "DETEKTYW" if line.speaker == "detective" else "PROTOKÓŁ" if line.speaker == "system" else surname.upper()
+            speaker = QLabel(f"{who}:")
+            speaker.setObjectName("protocolSpeaker")
+            speaker.setProperty("speaker", line.speaker)
+            speaker.setFixedWidth(128)
+            speaker.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+            row.addWidget(speaker, 0, Qt.AlignmentFlag.AlignTop)
+            text = QVBoxLayout()
+            text.setSpacing(3)
             body = QLabel(line.content)
-            body.setObjectName("messageBody")
+            body.setObjectName("protocolText")
             body.setWordWrap(True)
+            body.setMaximumWidth(720)
             body.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            text.addWidget(body)
             timestamp = QLabel(line.created_at)
-            timestamp.setObjectName("messageTime")
-            content.addWidget(speaker)
-            content.addWidget(body)
-            content.addWidget(timestamp, 0, Qt.AlignmentFlag.AlignRight)
-            row = QHBoxLayout()
-            if line.speaker == "detective":
-                row.addStretch(1)
-                row.addWidget(bubble)
-            else:
-                row.addWidget(bubble)
-                row.addStretch(1)
-            row_container = QWidget()
-            row_container.setLayout(row)
-            self.transcript_layout.insertWidget(self.transcript_layout.count() - 1, row_container)
+            timestamp.setObjectName("protocolTime")
+            text.addWidget(timestamp)
+            row.addLayout(text, 1)
+            self.transcript_layout.insertWidget(self.transcript_layout.count() - 1, entry)
         self.transcript_scroll.verticalScrollBar().setValue(
             self.transcript_scroll.verticalScrollBar().maximum()
         )
@@ -405,7 +429,7 @@ class InterrogationPage(QWidget):
         generation = self._view_generation
         self._busy = True
         self.send_button.setEnabled(False)
-        self.send_button.setText("CZEKAJ…")
+        self.send_button.setText("Czekam na odpowiedź…")
         self.send_status.setText("Przygotowuję odpowiedź. Okno nie blokuje pracy aplikacji.")
 
         def ask() -> InterrogationTurn:
@@ -439,7 +463,7 @@ class InterrogationPage(QWidget):
     def _turn_saved(self, turn: InterrogationTurn) -> None:
         self._busy = False
         self.send_button.setEnabled(True)
-        self.send_button.setText("ZADAJ PYTANIE  →")
+        self.send_button.setText("Zadaj pytanie")
         self.question_input.clear()
         token_info = (
             f" · {turn.input_tokens + turn.output_tokens} tokenów"
@@ -477,7 +501,7 @@ class InterrogationPage(QWidget):
     def _send_failed(self, message: str) -> None:
         self._busy = False
         self.send_button.setEnabled(True)
-        self.send_button.setText("SPRÓBUJ PONOWNIE")
+        self.send_button.setText("Spróbuj ponownie")
         self.send_status.setText(message)
         self.send_status.setObjectName("statusBad")
         self.send_status.style().unpolish(self.send_status)

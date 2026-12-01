@@ -104,10 +104,15 @@ class DeductionEvidenceItem(QGraphicsObject):
         painter.drawText(QRectF(17, 12, 38, 31), Qt.AlignmentFlag.AlignLeft, CATEGORY_MARKS.get(self.evidence.category, "ARC"))
         painter.setPen(QColor("#716a5e"))
         painter.setFont(QFont("Consolas", 8, QFont.Weight.Bold))
-        painter.drawText(QRectF(57, 16, 185, 20), Qt.AlignmentFlag.AlignLeft, f"{self.evidence.code}  /  WAGA {self.evidence.importance}/5")
+        painter.drawText(QRectF(57, 14, 185, 20), Qt.AlignmentFlag.AlignLeft, f"{self.evidence.code}    waga {self.evidence.importance}/5")
         painter.setPen(QColor("#2a2825"))
         painter.setFont(QFont("DM Serif Display", 13))
-        painter.drawText(QRectF(17, 48, self.W - 34, 38), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap, self.evidence.name)
+        # Two lines of title fit between the header and the description; never overlap it.
+        title_rect = QRectF(17, 38, self.W - 34, 48)
+        painter.save()
+        painter.setClipRect(title_rect)
+        painter.drawText(title_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom | Qt.TextFlag.TextWordWrap, self.evidence.name)
+        painter.restore()
         painter.setPen(QColor("#5e594f"))
         painter.setFont(QFont("DM Sans", 8))
         painter.drawText(QRectF(17, 89, self.W - 34, 48), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap, self.evidence.description[:125])
@@ -115,7 +120,7 @@ class DeductionEvidenceItem(QGraphicsObject):
         painter.drawLine(QPointF(17, 146), QPointF(self.W - 12, 146))
         painter.setPen(QColor("#625a4d"))
         painter.setFont(QFont("Consolas", 7))
-        painter.drawText(QRectF(17, 152, self.W - 34, 16), Qt.AlignmentFlag.AlignLeft, self.evidence.location_name.upper())
+        painter.drawText(QRectF(17, 151, self.W - 34, 16), Qt.AlignmentFlag.AlignLeft, self.evidence.location_name)
         if self.isSelected():
             painter.setPen(QPen(QColor("#9e3434"), 2))
             painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -295,57 +300,58 @@ class DeductionBoardPage(QWidget):
         self._connection_redraw_timer.timeout.connect(self._redraw_connections)
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(28, 16, 28, 18)
-        root.setSpacing(9)
+        root.setContentsMargins(40, 20, 40, 22)
+        root.setSpacing(14)
         header = QHBoxLayout()
-        back = QPushButton("←  Wróć do akt")
+        back = QPushButton("←  Akta sprawy")
         back.setObjectName("quietButton")
         back.clicked.connect(self.back_requested.emit)
         header.addWidget(back)
         header.addStretch(1)
-        self.case_meta = QLabel("TABLICA DEDUKCJI")
+        self.case_meta = QLabel("")
         self.case_meta.setObjectName("monoMeta")
         header.addWidget(self.case_meta)
         root.addLayout(header)
 
         title_row = QHBoxLayout()
         title_column = QVBoxLayout()
-        eyebrow = QLabel("PRYWATNY TOK ROZUMOWANIA  /  UKŁAD ZAPISYWANY AUTOMATYCZNIE")
-        eyebrow.setObjectName("eyebrow")
-        title_column.addWidget(eyebrow)
+        title_column.setSpacing(4)
         self.title = QLabel("Tablica dedukcji")
-        self.title.setObjectName("displayTitle")
+        self.title.setObjectName("pageTitle")
         title_column.addWidget(self.title)
+        self.save_label = QLabel("Układ i notatki zapisują się automatycznie.")
+        self.save_label.setObjectName("muted")
+        title_column.addWidget(self.save_label)
         title_row.addLayout(title_column, 1)
-        evidence_button = QPushButton("ARCHIWUM DOWODÓW")
+        evidence_button = QPushButton("Archiwum dowodów")
         evidence_button.setObjectName("secondaryButton")
         evidence_button.clicked.connect(self._open_evidence)
-        title_row.addWidget(evidence_button)
+        title_row.addWidget(evidence_button, 0, Qt.AlignmentFlag.AlignBottom)
         root.addLayout(title_row)
 
         toolbar = QHBoxLayout()
-        toolbar.setSpacing(7)
-        self.link_button = QPushButton("POŁĄCZ DWA DOWODY")
+        toolbar.setSpacing(8)
+        self.link_button = QPushButton("Połącz dowody")
         self.link_button.setObjectName("secondaryButton")
         self.link_button.setCheckable(True)
         self.link_button.toggled.connect(self._set_link_mode)
         toolbar.addWidget(self.link_button)
-        self.remove_link_button = QPushButton("USUŃ ZAZNACZONE POŁĄCZENIE")
+        self.remove_link_button = QPushButton("Usuń połączenie")
         self.remove_link_button.setObjectName("quietButton")
         self.remove_link_button.clicked.connect(self._remove_selected_connection)
         toolbar.addWidget(self.remove_link_button)
-        note_button = QPushButton("DODAJ NOTATKĘ")
+        note_button = QPushButton("Dodaj notatkę")
         note_button.setObjectName("secondaryButton")
         note_button.clicked.connect(self._add_note)
         toolbar.addWidget(note_button)
         toolbar.addStretch(1)
-        self.help_label = QLabel("PRZESUŃ DOWODY  ·  PUSTE POLE: PRZESUŃ  ·  KÓŁKO: ZOOM  ·  PRAWY PRZYCISK: WARSTWA")
+        self.help_label = QLabel("Przeciągnij dowody, by je ułożyć. Kółko myszy przybliża, prawy przycisk zmienia warstwę.")
         self.help_label.setObjectName("boardHint")
         toolbar.addWidget(self.help_label)
         self.zoom_label = QLabel("100%")
         self.zoom_label.setObjectName("monoMeta")
         toolbar.addWidget(self.zoom_label)
-        reset = QPushButton("RESET ZOOM")
+        reset = QPushButton("Dopasuj widok")
         reset.setObjectName("secondaryButton")
         reset.clicked.connect(self._reset_zoom)
         toolbar.addWidget(reset)
@@ -355,9 +361,6 @@ class DeductionBoardPage(QWidget):
         self.canvas.zoom_changed.connect(self.zoom_label.setText)
         self.canvas_frame = CorkFrame(self.canvas)
         root.addWidget(self.canvas_frame, 1)
-        self.save_label = QLabel("Notatki i układ zapisują się w lokalnych aktach.")
-        self.save_label.setObjectName("muted")
-        root.addWidget(self.save_label)
 
     def open_case(self, case_id: UUID) -> None:
         self.case_id = case_id
@@ -407,7 +410,7 @@ class DeductionBoardPage(QWidget):
             graphics_item.layer_changed.connect(self._layer_changed)
             self._items[key] = graphics_item
         for index, data in enumerate(self._notes):
-            note = DeductionNoteItem(index, str(data.get("title", "NOTATKA")), str(data.get("body", "")))
+            note = DeductionNoteItem(index, str(data.get("title", "Notatka")), str(data.get("body", "")))
             self.canvas.board_scene.addItem(note)
             note.setPos(float(data.get("x", 55 + index * 240)), float(data.get("y", 180)))
             note.setZValue(self._layers.get(f"note:{index}", float(len(evidence) + index)))
@@ -422,7 +425,7 @@ class DeductionBoardPage(QWidget):
             if self._link_first is None:
                 self._link_first = key
                 self._items[key].setSelected(True)
-                self.help_label.setText("WYBIERZ DRUGI DOWÓD, KTÓRY CHCESZ POŁĄCZYĆ")
+                self.help_label.setText("Wybierz drugi dowód, który chcesz połączyć.")
                 return
             first = self._link_first
             if first != key:
@@ -434,7 +437,7 @@ class DeductionBoardPage(QWidget):
                     self._mark_dirty()
             self._items[first].setSelected(False)
             self._link_first = None
-            self.help_label.setText("WYBIERZ PIERWSZY DOWÓD DO POŁĄCZENIA")
+            self.help_label.setText("Wybierz pierwszy dowód do połączenia.")
             return
         self.evidence_requested.emit(self.case_id)
 
@@ -442,9 +445,9 @@ class DeductionBoardPage(QWidget):
         self._link_mode = enabled
         self._link_first = None
         self.help_label.setText(
-            "WYBIERZ PIERWSZY DOWÓD DO POŁĄCZENIA"
+            "Wybierz pierwszy dowód do połączenia."
             if enabled
-            else "PRZESUŃ DOWODY  ·  PUSTE POLE: PRZESUŃ  ·  KÓŁKO: ZOOM  ·  PRAWY PRZYCISK: WARSTWA"
+            else "Przeciągnij dowody, by je ułożyć. Kółko myszy przybliża, prawy przycisk zmienia warstwę."
         )
 
     def _redraw_connections(self) -> None:
@@ -500,7 +503,7 @@ class DeductionBoardPage(QWidget):
             None,
         )
         if selected is None:
-            self.help_label.setText("ZAZNACZ CZERWONY SZNUR, KTÓRY CHCESZ USUNĄĆ")
+            self.help_label.setText("Zaznacz czerwony sznurek, który chcesz usunąć.")
             return
         source, target = selected.source, selected.target
         self._connections = [
@@ -510,7 +513,7 @@ class DeductionBoardPage(QWidget):
         ]
         self._redraw_connections()
         self._mark_dirty()
-        self.help_label.setText("POŁĄCZENIE USUNIĘTE · ZMIANA ZAPISZE SIĘ AUTOMATYCZNIE")
+        self.help_label.setText("Połączenie usunięte. Zmiana zapisze się automatycznie.")
 
     def _position_changed(self, key: str, x: float, y: float) -> None:
         self._positions[key] = [round(x, 1), round(y, 1)]
@@ -533,7 +536,7 @@ class DeductionBoardPage(QWidget):
         if not accepted or not body:
             return
         index = len(self._notes)
-        title = "OBSERWACJA WŁASNA"
+        title = "Własna obserwacja"
         center = self.canvas.mapToScene(self.canvas.viewport().rect().center())
         note_x = center.x() - DeductionNoteItem.W / 2
         note_y = center.y() - DeductionNoteItem.H / 2
@@ -549,7 +552,7 @@ class DeductionBoardPage(QWidget):
     def _mark_dirty(self) -> None:
         self._revision += 1
         self._dirty = True
-        self.save_label.setText("ZAPIS ZMIAN…")
+        self.save_label.setText("Zapisuję zmiany…")
         self._save_timer.start()
 
     def _persist(self) -> None:
@@ -569,10 +572,10 @@ class DeductionBoardPage(QWidget):
         self._save_busy = False
         self._dirty = self._revision != revision
         if self._dirty:
-            self.save_label.setText("ZAPIS ZMIAN…")
+            self.save_label.setText("Zapisuję zmiany…")
             self._save_timer.start()
         else:
-            self.save_label.setText("UKŁAD, POŁĄCZENIA I NOTATKI ZAPISANE W LOKALNYCH AKTACH")
+            self.save_label.setText("Układ, połączenia i notatki zapisane.")
 
     def _failed(self, error: str) -> None:
         self._save_busy = False

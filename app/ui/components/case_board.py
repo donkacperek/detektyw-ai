@@ -33,10 +33,10 @@ from app.ui.images import add_corkboard_surface, draw_cover
 
 
 LANES = (
-    ("AKTA WPROWADZAJĄCE", "POZIOM 01–02"),
-    ("ŚLEDZTWA", "POZIOM 03"),
-    ("TRUDNE SPRAWY", "POZIOM 04"),
-    ("SPRAWY SPECJALNE", "POZIOM 05"),
+    ("Akta wprowadzające", "Trudność 1–2"),
+    ("Śledztwa", "Trudność 3"),
+    ("Trudne sprawy", "Trudność 4"),
+    ("Sprawy specjalne", "Trudność 5"),
 )
 CARD_W, CARD_H, LANE_W, ROW_H = 330.0, 226.0, 432.0, 256.0
 SCENE_W = LANE_W * len(LANES)
@@ -140,7 +140,7 @@ class CaseBoardItem(QGraphicsObject):
         painter.drawText(
             QRectF(19, 29, 185, 18),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-            f"AKTA  /  {self.case.case_code}",
+            f"Akta {self.case.case_code}",
         )
         painter.drawLine(QPointF(19, 49), QPointF(206, 49))
 
@@ -206,20 +206,13 @@ class CaseBoardItem(QGraphicsObject):
         painter.drawText(
             QRectF(19, 184, 175, 16),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-            f"TRUDNOŚĆ   {self.case.difficulty}/5",
+            f"Trudność {self.case.difficulty}/5",
         )
-        duration = f"{self.case.estimated_minutes} MIN" if self.case.estimated_minutes else "CZAS —"
+        duration = f"{self.case.estimated_minutes} min" if self.case.estimated_minutes else "czas nieznany"
         painter.drawText(
             QRectF(194, 184, 118, 16),
             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
             duration,
-        )
-        painter.setPen(QColor("#8c3832"))
-        painter.setFont(QFont("Courier Prime", 7, QFont.Weight.Bold))
-        painter.drawText(
-            QRectF(19, 203, CARD_W - 36, 15),
-            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
-            "OTWÓRZ TECZKĘ  →",
         )
 
         if self.isSelected():
@@ -514,17 +507,14 @@ class CaseBoardView(QGraphicsView):
 
     def _paint_lane_header(self, x: float, title: str, subtitle: str, count: int, lane: int) -> None:
         number = self.board_scene.addText(f"0{lane + 1}", QFont("Special Elite", 13))
-        number.setDefaultTextColor(QColor("#d1b68a"))
+        number.setDefaultTextColor(QColor("#e25a52"))
         number.setPos(x + 20, 20)
-        heading = self.board_scene.addText(title, QFont("Courier Prime", 9, QFont.Weight.Bold))
+        heading = self.board_scene.addText(title, QFont("Special Elite", 14))
         heading.setDefaultTextColor(QColor("#eee1ca"))
-        heading.setPos(x + 59, 22)
-        meta = self.board_scene.addText(subtitle, QFont("Courier Prime", 8))
+        heading.setPos(x + 59, 19)
+        meta = self.board_scene.addText(f"{subtitle}, akt: {count}", QFont("Courier Prime", 9))
         meta.setDefaultTextColor(QColor("#c0aa87"))
-        meta.setPos(x + 59, 48)
-        total = self.board_scene.addText(f"{count:02d} AKT", QFont("Courier Prime", 7, QFont.Weight.Bold))
-        total.setDefaultTextColor(QColor("#d8c6a8"))
-        total.setPos(x + LANE_W - 83, 48)
+        meta.setPos(x + 60, 48)
 
     def wheelEvent(self, event) -> None:  # noqa: N802 - Qt override
         steps = event.angleDelta().y() / 120

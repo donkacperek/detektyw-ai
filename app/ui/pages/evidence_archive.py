@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.services.evidence.archive import EvidenceArchive, EvidenceArchiveItem, list_case_evidence, save_evidence_notes
+from app.ui.components.choice_row import ChoiceRow
 from app.ui.components.paper_frame import PaperFrame
 from app.ui.worker import AsyncRunner
 
@@ -46,11 +47,11 @@ class EvidencePreviewDialog(QDialog):
         root = QVBoxLayout(self)
         root.setContentsMargins(30, 24, 30, 24)
         header = QHBoxLayout()
-        code = QLabel(f"{item.code}  /  {CATEGORY_LABELS.get(item.category, item.category)}")
+        code = QLabel(f"{CATEGORY_LABELS.get(item.category, item.category)} {item.code}")
         code.setObjectName("monoMeta")
         header.addWidget(code)
         header.addStretch(1)
-        close_button = QPushButton("ZAMKNIJ  ×")
+        close_button = QPushButton("Zamknij podgląd")
         close_button.setObjectName("secondaryButton")
         close_button.clicked.connect(self.close)
         header.addWidget(close_button)
@@ -68,14 +69,14 @@ class EvidencePreviewDialog(QDialog):
         self.description.setWordWrap(True)
         self.description.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         paper_layout.addWidget(self.description)
-        metadata = QLabel(f"ŹRÓDŁO  /  {item.source}\nMIEJSCE  /  {item.location_name}\nZABEZPIECZONO  /  {item.found_at}")
+        metadata = QLabel(f"Źródło: {item.source}\nMiejsce: {item.location_name}\nZabezpieczono: {item.found_at}")
         metadata.setObjectName("evidenceInkMeta")
         metadata.setWordWrap(True)
         paper_layout.addStretch(1)
         paper_layout.addWidget(metadata)
         root.addWidget(self.paper, 1)
         zoom_row = QHBoxLayout()
-        zoom_row.addWidget(QLabel("POWIĘKSZENIE"))
+        zoom_row.addWidget(QLabel("Powiększenie tekstu"))
         self.zoom = QSlider(Qt.Orientation.Horizontal)
         self.zoom.setRange(85, 145)
         self.zoom.setValue(100)
@@ -105,46 +106,44 @@ class EvidenceArchivePage(QWidget):
         self._preview_dialog: EvidencePreviewDialog | None = None
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(30, 19, 30, 20)
-        root.setSpacing(12)
+        root.setContentsMargins(40, 20, 40, 24)
+        root.setSpacing(14)
         header = QHBoxLayout()
-        back = QPushButton("←  Wróć do akt sprawy")
+        back = QPushButton("←  Akta sprawy")
         back.setObjectName("quietButton")
         back.clicked.connect(self.back_requested.emit)
         header.addWidget(back)
         header.addStretch(1)
-        self.case_meta = QLabel("ARCHIWUM DOWODÓW")
+        self.case_meta = QLabel("")
         self.case_meta.setObjectName("monoMeta")
         header.addWidget(self.case_meta)
         root.addLayout(header)
 
         heading = QHBoxLayout()
         title_block = QVBoxLayout()
-        eyebrow = QLabel("MATERIAŁ ZABEZPIECZONY  /  REJESTR I NOTATKI")
-        eyebrow.setObjectName("eyebrow")
-        title_block.addWidget(eyebrow)
+        title_block.setSpacing(4)
         title = QLabel("Archiwum dowodów")
-        title.setObjectName("displayTitle")
+        title.setObjectName("pageTitle")
         title_block.addWidget(title)
+        self.count_label = QLabel("Odczyt akt…")
+        self.count_label.setObjectName("muted")
+        title_block.addWidget(self.count_label)
         heading.addLayout(title_block, 1)
-        self.deduction_button = QPushButton("OTWÓRZ TABLICĘ DEDUKCJI  →")
+        self.deduction_button = QPushButton("Otwórz tablicę dedukcji")
         self.deduction_button.setObjectName("secondaryButton")
         self.deduction_button.clicked.connect(self._open_deduction)
-        heading.addWidget(self.deduction_button)
+        heading.addWidget(self.deduction_button, 0, Qt.AlignmentFlag.AlignBottom)
         root.addLayout(heading)
-
-        self.count_label = QLabel("ODCZYT AKT…")
-        self.count_label.setObjectName("sectionLabel")
-        root.addWidget(self.count_label)
+        root.addSpacing(6)
 
         body = QHBoxLayout()
-        body.setSpacing(14)
+        body.setSpacing(24)
         list_panel = QFrame()
-        list_panel.setObjectName("panel")
-        list_panel.setFixedWidth(350)
+        list_panel.setObjectName("plainSection")
+        list_panel.setFixedWidth(320)
         list_layout = QVBoxLayout(list_panel)
-        list_layout.setContentsMargins(12, 13, 12, 12)
-        list_layout.setSpacing(8)
+        list_layout.setContentsMargins(0, 0, 0, 0)
+        list_layout.setSpacing(10)
         self.category_filter = QComboBox()
         self.category_filter.addItem("Wszystkie materiały", "all")
         for key, label in CATEGORY_LABELS.items():
@@ -156,29 +155,29 @@ class EvidenceArchivePage(QWidget):
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.list_host = QWidget()
         self.list_layout = QVBoxLayout(self.list_host)
-        self.list_layout.setContentsMargins(0, 2, 0, 2)
-        self.list_layout.setSpacing(6)
+        self.list_layout.setContentsMargins(0, 0, 8, 0)
+        self.list_layout.setSpacing(2)
         self.list_layout.addStretch(1)
         scroll.setWidget(self.list_host)
         list_layout.addWidget(scroll, 1)
         body.addWidget(list_panel)
 
         right = QVBoxLayout()
-        right.setSpacing(10)
-        self.sheet = PaperFrame()
+        right.setSpacing(16)
+        self.sheet = PaperFrame(stamp="DOWÓD RZECZOWY")
         self.sheet.setMinimumHeight(310)
         sheet_layout = QVBoxLayout(self.sheet)
-        sheet_layout.setContentsMargins(24, 20, 24, 20)
-        sheet_layout.setSpacing(10)
+        sheet_layout.setContentsMargins(40, 30, 32, 30)
+        sheet_layout.setSpacing(14)
         top = QHBoxLayout()
         self.mark = QLabel("DOC")
         self.mark.setObjectName("evidenceMark")
         top.addWidget(self.mark)
-        self.code_label = QLabel("WYBIERZ POZYCJĘ Z REJESTRU")
+        self.code_label = QLabel("Wybierz pozycję z rejestru")
         self.code_label.setObjectName("evidenceInkMeta")
         top.addWidget(self.code_label, 1)
-        self.preview_button = QPushButton("PODGLĄD")
-        self.preview_button.setObjectName("secondaryButton")
+        self.preview_button = QPushButton("Pełny ekran")
+        self.preview_button.setObjectName("paperButton")
         self.preview_button.clicked.connect(self._show_preview)
         top.addWidget(self.preview_button)
         sheet_layout.addLayout(top)
@@ -197,11 +196,12 @@ class EvidenceArchivePage(QWidget):
         right.addWidget(self.sheet, 1)
 
         notes_panel = QFrame()
-        notes_panel.setObjectName("panel")
+        notes_panel.setObjectName("plainSection")
         notes_layout = QVBoxLayout(notes_panel)
-        notes_layout.setContentsMargins(14, 12, 14, 12)
+        notes_layout.setContentsMargins(0, 0, 0, 0)
+        notes_layout.setSpacing(10)
         note_header = QHBoxLayout()
-        note_label = QLabel("NOTATKA DETEKTYWA")
+        note_label = QLabel("Twoja notatka")
         note_label.setObjectName("sectionLabel")
         note_header.addWidget(note_label)
         note_header.addStretch(1)
@@ -218,7 +218,7 @@ class EvidenceArchivePage(QWidget):
         self.save_status = QLabel("Notatki są zapisywane w lokalnych aktach.")
         self.save_status.setObjectName("muted")
         save_row.addWidget(self.save_status, 1)
-        self.save_button = QPushButton("ZAPISZ ADNOTACJĘ")
+        self.save_button = QPushButton("Zapisz notatkę")
         self.save_button.setObjectName("primaryButton")
         self.save_button.clicked.connect(self._save_notes)
         save_row.addWidget(self.save_button)
@@ -237,8 +237,8 @@ class EvidenceArchivePage(QWidget):
 
     def _loaded(self, archive: EvidenceArchive) -> None:
         self._archive = archive
-        self.case_meta.setText(f"{archive.case_code}  /  {archive.case_title}")
-        self.count_label.setText(f"{len(archive.items):02d} POZYCJI  ·  ADNOTACJE ZAPISYWANE LOKALNIE")
+        self.case_meta.setText(archive.case_title)
+        self.count_label.setText(f"{len(archive.items)} zabezpieczonych materiałów w sprawie {archive.case_code}")
         self._render_list()
         if archive.items:
             self._select(archive.items[0])
@@ -258,12 +258,14 @@ class EvidenceArchivePage(QWidget):
         for evidence in self._archive.items:
             if chosen != "all" and evidence.category != chosen:
                 continue
-            button = QPushButton(f"{evidence.code}   /   {CATEGORY_LABELS.get(evidence.category, evidence.category)}\n{evidence.name}\n{STATUS_LABELS.get(evidence.analysis_status, evidence.analysis_status)}")
-            button.setObjectName("evidenceChoice")
-            button.setProperty("selected", evidence.id == (self._selected.id if self._selected else None))
-            button.setMinimumHeight(74)
-            button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            category = CATEGORY_LABELS.get(evidence.category, evidence.category)
+            status = STATUS_LABELS.get(evidence.analysis_status, evidence.analysis_status).lower()
+            button = ChoiceRow(
+                evidence.name,
+                f"{evidence.code}   {category}, {status}",
+                object_name="evidenceChoice",
+            )
+            button.set_selected(evidence.id == (self._selected.id if self._selected else None))
             button.clicked.connect(lambda _checked=False, value=evidence: self._select(value))
             self.list_layout.insertWidget(self.list_layout.count() - 1, button)
 
@@ -271,14 +273,14 @@ class EvidenceArchivePage(QWidget):
         self._selected = item
         mark = CATEGORY_MARKS.get(item.category, "ARC")
         self.mark.setText(mark)
-        self.code_label.setText(f"{item.code}  ·  {CATEGORY_LABELS.get(item.category, item.category).upper()}  ·  WAGA {item.importance}/5")
+        self.code_label.setText(f"{item.code}    {CATEGORY_LABELS.get(item.category, item.category)}    waga {item.importance}/5")
         self.item_title.setText(item.name)
         self.description.setText(item.description)
         people = ", ".join(item.related_people) or "Brak zapisanych powiązań"
         events = ", ".join(item.related_events) or "Brak zapisanych zdarzeń"
         self.context.setText(
-            f"ŹRÓDŁO  /  {item.source}\nMIEJSCE  /  {item.location_name}     ·     ZABEZPIECZONO  /  {item.found_at}\n"
-            f"OSOBY  /  {people}\nZDARZENIA  /  {events}"
+            f"Źródło      {item.source}\nMiejsce     {item.location_name}, zabezpieczono {item.found_at}\n"
+            f"Osoby       {people}\nZdarzenia   {events}"
         )
         self.notes_input.setPlainText(item.detective_notes)
         self.status_combo.setCurrentIndex(max(0, self.status_combo.findData(item.analysis_status)))
@@ -327,8 +329,8 @@ class EvidenceArchivePage(QWidget):
         self.save_status.style().unpolish(self.save_status)
         self.save_status.style().polish(self.save_status)
         if self._archive is None:
-            self.case_meta.setText("AKTA DOWODOWE NIEDOSTĘPNE")
-            self.count_label.setText("NIE MOŻNA ODCZYTAĆ MATERIAŁÓW")
+            self.case_meta.setText("Akta dowodowe niedostępne")
+            self.count_label.setText("Nie można odczytać materiałów.")
             self.item_title.setText("Archiwum jest chwilowo niedostępne")
             self.description.setText(
                 f"{error_type}. Sprawdź połączenie z lokalnym PostgreSQL."
