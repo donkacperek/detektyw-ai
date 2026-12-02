@@ -7,6 +7,8 @@ from sqlalchemy import select
 
 from app.database.models import CaseRecord, Evidence, InvestigationSession, Location
 from app.database.session import SessionLocal
+from app.services.accounts.current import require_player_id
+from app.services.investigations.sessions import find_player_session, open_player_session
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,31 +38,12 @@ def open_deduction_board(case_id: UUID) -> DeductionBoard:
         case = session.get(CaseRecord, case_id)
         if case is None:
             raise LookupError("Nie znaleziono tej sprawy w lokalnym archiwum.")
-        investigation = session.scalar(
-            select(InvestigationSession)
-            .where(
-                InvestigationSession.case_id == case_id,
-                InvestigationSession.status.in_(("active", "paused")),
-            )
-            .order_by(InvestigationSession.last_activity_at.desc())
-        )
-        if investigation is None:
-            if case.status in {"solved", "archived"}:
-                investigation = session.scalar(
-                    select(InvestigationSession)
-                    .where(InvestigationSession.case_id == case_id)
-                    .order_by(InvestigationSession.last_activity_at.desc())
-                )
-                if investigation is None:
-                    raise ValueError("Zamknięta sprawa nie ma zapisanej tablicy dedukcji.")
-            else:
-                investigation = InvestigationSession(case_id=case_id, status="active", board_layout={})
-                session.add(investigation)
-                case.status = "active"
+        if case.status == "archived":
+            investigation = find_player_session(session, case_id, statuses=None)
+            if investigation is None:
+                raise ValueError("Zamknięta sprawa nie ma zapisanej tablicy dedukcji.")
         else:
-            investigation.status = "active"
-            investigation.last_activity_at = datetime.now(timezone.utc)
-            case.status = "active"
+            investigation = open_player_session(session, case_id)
 
         evidence_rows = session.execute(
             select(Evidence, Location)
@@ -95,7 +78,7 @@ def save_deduction_layout(session_id: UUID, layout: dict[str, object]) -> None:
     """Persist only board positions, player links and player-written notes."""
     with SessionLocal.begin() as session:
         investigation = session.get(InvestigationSession, session_id)
-        if investigation is None:
+        if investigation is None or investigation.profile_id != require_player_id():
             raise LookupError("Nie znaleziono aktywnej sesji śledztwa.")
         evidence_ids = {
             str(item)

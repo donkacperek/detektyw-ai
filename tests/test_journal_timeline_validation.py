@@ -34,7 +34,7 @@ def test_journal_rejects_unknown_note_type_before_database_access():
         )
 
 
-def test_timeline_and_journal_entries_persist_then_clean_up_without_touching_existing_notes():
+def test_timeline_and_journal_entries_persist_then_clean_up_without_touching_existing_notes(player):
     with SessionLocal() as session:
         case = session.scalar(select(CaseRecord).where(CaseRecord.case_code == "AID-001"))
         if case is None:

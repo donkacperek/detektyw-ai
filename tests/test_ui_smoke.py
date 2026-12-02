@@ -10,12 +10,15 @@ from PySide6.QtCore import QEventLoop, QTimer
 from PySide6.QtWidgets import QApplication
 
 from app.ai.settings import AIPreferences, get_ai_preferences
+from app.services.accounts.current import current_player
+from app.services.accounts.profiles import log_out
 from app.services.interrogations.queries import InterrogationView
 from app.ui.windows.main_window import MainWindow
 
 
-def test_main_window_loads_and_reports_database_connection():
+def test_main_window_loads_and_reports_database_connection(player):
     application = QApplication.instance() or QApplication([])
+    log_out()
     window = MainWindow()
     window.show()
 
@@ -23,9 +26,24 @@ def test_main_window_loads_and_reports_database_connection():
     QTimer.singleShot(1600, event_loop.quit)
     event_loop.exec()
 
+    # The game opens on the login screen.
     assert window.windowTitle() == "AI DETEKTYW"
-    assert window.pages.count() == 9
+    assert window.screens.currentWidget() is window.login_page
+    assert window.pages.count() == 10
     assert window.database_status.text().endswith("Archiwum gotowe")
+
+    # A taken nickname cannot be registered again.
+    window.login_page.nickname.setText(player.nickname.upper())
+    QTimer.singleShot(900, event_loop.quit)
+    event_loop.exec()
+    assert not window.login_page.create_button.isEnabled()
+    assert window.login_page.login_button.isEnabled()
+
+    window.login_page.login_button.click()
+    QTimer.singleShot(600, event_loop.quit)
+    event_loop.exec()
+    assert window.screens.currentIndex() == 1
+    assert window.player_name.text() == player.nickname
     assert window.case_library.result_label.text().startswith("Widoczne akta:")
 
     window.nav_cases.click()
@@ -86,6 +104,21 @@ def test_main_window_loads_and_reports_database_connection():
     event_loop.exec()
     assert window.pages.currentIndex() == 8
     assert window.journal.case_meta.text() == "Cisza przed północą"
+
+    window.nav_ranking.click()
+    QTimer.singleShot(500, event_loop.quit)
+    event_loop.exec()
+    assert window.pages.currentIndex() == 9
+    assert any(
+        "(Ty)" in (window.leaderboard.table.item(row, 1).text() or "")
+        for row in range(window.leaderboard.table.rowCount())
+    )
+
+    window.logout_button.click()
+    application.processEvents()
+    assert current_player() is None
+    assert window.screens.currentWidget() is window.login_page
+    assert window.current_case_id is None
 
     window.close()
     application.processEvents()

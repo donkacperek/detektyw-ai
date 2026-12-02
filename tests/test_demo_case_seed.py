@@ -17,7 +17,7 @@ from app.services.cases.queries import get_case_details, start_investigation
 from app.services.cases.seed_demo_case import seed_demo_case
 
 
-def test_demo_case_seed_is_idempotent_and_does_not_publish_canonical_timeline():
+def test_demo_case_seed_is_idempotent_and_does_not_publish_canonical_timeline(player):
     first_id = seed_demo_case()
     first_details = get_case_details(first_id)
     second_id = seed_demo_case()
@@ -32,7 +32,11 @@ def test_demo_case_seed_is_idempotent_and_does_not_publish_canonical_timeline():
         assert scenario is not None and scenario.is_locked
         assert scenario.canonical_truth["truth"]["culprit_key"] == "marek_wrona"
         assert session.scalar(
-            select(func.count()).select_from(TimelineEvent).where(TimelineEvent.case_id == first_id)
+            select(func.count()).select_from(TimelineEvent).where(
+                TimelineEvent.case_id == first_id,
+                # Players' own reconstructions belong to an investigation; the seed adds none.
+                TimelineEvent.session_id.is_(None),
+            )
         ) == 0
         assert session.scalar(
             select(func.count()).select_from(Evidence).where(Evidence.case_id == first_id)
@@ -55,7 +59,7 @@ def test_demo_case_seed_is_idempotent_and_does_not_publish_canonical_timeline():
     assert details.active_session_id == first_details.active_session_id
 
 
-def test_investigation_session_is_saved_and_resumed_without_duplicates():
+def test_investigation_session_is_saved_and_resumed_without_duplicates(player):
     case_code = f"TEST-SESSION-{uuid4().hex[:12]}"
     with SessionLocal.begin() as session:
         case = CaseRecord(

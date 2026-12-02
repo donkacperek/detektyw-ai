@@ -10,9 +10,15 @@ from app.database.base import Base, TimestampMixin, UUIDPrimaryKey
 
 
 class DetectiveProfile(UUIDPrimaryKey, TimestampMixin, Base):
+    """A local player account identified only by a unique nickname."""
+
     __tablename__ = "detective_profiles"
+    __table_args__ = (UniqueConstraint("nickname_key", name="uq_detective_profiles_nickname_key"),)
 
     display_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    # Case-insensitive form of the nickname: "Adam" and "adam" are the same account.
+    nickname_key: Mapped[str] = mapped_column(String(120), nullable=False)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     stats: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
 
 

@@ -29,10 +29,15 @@ class InvestigationSession(UUIDPrimaryKey, TimestampMixin, Base):
             "status IN ('active', 'paused', 'submitted', 'completed')", name="valid_status"
         ),
         Index("ix_investigation_sessions_case_updated", "case_id", "updated_at"),
+        UniqueConstraint("profile_id", "case_id", name="uq_investigation_sessions_profile_case"),
     )
 
     case_id: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("cases.id"), nullable=False
+    )
+    # NULL only for investigations saved before player accounts existed.
+    profile_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("detective_profiles.id"), index=True
     )
     started_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
@@ -98,7 +103,10 @@ class Interrogation(UUIDPrimaryKey, TimestampMixin, Base):
 
 
 class CharacterMemory(UUIDPrimaryKey, TimestampMixin, Base):
-    """Durable, case-scoped memory; it cannot cross characters or cases."""
+    """Durable memory of one character in one player's investigation.
+
+    It cannot cross characters, cases or player accounts.
+    """
 
     __tablename__ = "character_memories"
     __table_args__ = (
@@ -107,13 +115,16 @@ class CharacterMemory(UUIDPrimaryKey, TimestampMixin, Base):
             "(witness_id IS NULL AND suspect_id IS NOT NULL)",
             name="exactly_one_character",
         ),
-        UniqueConstraint("case_id", "witness_id", name="uq_character_memory_case_witness"),
-        UniqueConstraint("case_id", "suspect_id", name="uq_character_memory_case_suspect"),
+        UniqueConstraint("session_id", "witness_id", name="uq_character_memory_session_witness"),
+        UniqueConstraint("session_id", "suspect_id", name="uq_character_memory_session_suspect"),
         Index("ix_character_memories_case_updated", "case_id", "updated_at"),
     )
 
     case_id: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("cases.id"), nullable=False
+    )
+    session_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("investigation_sessions.id")
     )
     witness_id: Mapped[UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("witnesses.id")
@@ -222,3 +233,25 @@ class CaseSolution(UUIDPrimaryKey, TimestampMixin, Base):
     score_breakdown: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     score: Mapped[int | None] = mapped_column(Integer)
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class EvidenceProgress(UUIDPrimaryKey, TimestampMixin, Base):
+    """One player's analysis status and notes for one evidence item."""
+
+    __tablename__ = "evidence_progress"
+    __table_args__ = (
+        CheckConstraint(
+            "analysis_status IN ('unexamined', 'in_progress', 'analyzed')",
+            name="valid_analysis_status",
+        ),
+        UniqueConstraint("session_id", "evidence_id", name="uq_evidence_progress_session_evidence"),
+    )
+
+    session_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("investigation_sessions.id"), nullable=False
+    )
+    evidence_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("evidence.id"), nullable=False
+    )
+    analysis_status: Mapped[str] = mapped_column(String(20), nullable=False, default="unexamined")
+    detective_notes: Mapped[str] = mapped_column(Text, nullable=False, default="")

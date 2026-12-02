@@ -276,3 +276,39 @@ QLabel#dossierStatus, QLabel#caseStatus, QPushButton#activeCaseCard {
 }
 QLabel#timelineTitle { font-family: "@TYPEWRITER_FONT@"; font-size: 21px; }
 QPushButton#activeCaseCard { font-size: 12px; padding: 10px 8px; }
+
+/* ---------- Konta graczy i tabela wyników ---------- */
+QLineEdit#nicknameInput { font-size: 17px; padding: 12px 14px; }
+QPushButton#accountChip {
+    background: @SURFACE@; color: @TEXT@; border: 1px solid @BORDER@;
+    border-radius: 6px; padding: 8px 12px; text-align: left;
+}
+QPushButton#accountChip:hover { background: @SURFACE_HOVER@; border-color: @ACCENT@; color: @HERO_TEXT@; }
+QPushButton#accountChip:focus { border: 1px solid @FOCUS@; }
+
+QFrame#playerCard { background: @SURFACE@; border: 1px solid @BORDER@; border-radius: 8px; }
+QLabel#playerCaption { color: @SUBTLE@; font-size: 11px; font-family: "@MONO_FONT@"; }
+QLabel#playerName { color: @HERO_TEXT@; font-family: "@DISPLAY_FONT@"; font-size: 18px; }
+QPushButton#logoutButton {
+    background: transparent; color: @MUTED@; border: 1px solid @BORDER_STRONG@;
+    border-radius: 6px; padding: 5px 10px; font-size: 12px;
+}
+QPushButton#logoutButton:hover { color: @HERO_TEXT@; border-color: @ACCENT@; background: #1f1819; }
+QPushButton#logoutButton:focus { border: 1px solid @FOCUS@; }
+
+QTableWidget#leaderboard {
+    background: transparent; border: none; color: @TEXT@; font-size: 14px;
+    gridline-color: transparent; outline: none;
+}
+QTableWidget#leaderboard::item { border-bottom: 1px solid @BORDER@; padding: 0 10px; }
+QTableWidget#leaderboard QHeaderView::section {
+    background: transparent; color: @SUBTLE@; border: none; border-bottom: 1px solid @BORDER_STRONG@;
+    padding: 6px 10px; font-family: "@MONO_FONT@"; font-size: 12px;
+}
+QProgressBar#scoreBar {
+    background: #111112; border: 1px solid @BORDER@; border-radius: 4px;
+    color: @HERO_TEXT@; text-align: center; font-size: 12px; min-height: 18px; max-height: 18px;
+    margin: 0 10px;
+}
+QProgressBar#scoreBar::chunk { background: #5a1d20; border-radius: 3px; }
+QProgressBar#scoreBar[current="true"]::chunk { background: @ACCENT@; }

@@ -15,7 +15,9 @@ from app.database.models import (
     Witness,
 )
 from app.database.session import SessionLocal
+from app.services.accounts.current import require_player_id
 from app.services.interrogations.state import initial_state
+from app.services.investigations.sessions import find_player_session
 
 
 CharacterKind = Literal["suspect", "witness"]
@@ -31,14 +33,7 @@ def start_new_interrogation(
         person = session.get(Suspect if kind == "suspect" else Witness, character_id)
         if case is None or person is None or person.case_id != case_id:
             raise LookupError("Nie znaleziono tej postaci w wybranej sprawie.")
-        investigation = session.scalar(
-            select(InvestigationSession)
-            .where(
-                InvestigationSession.case_id == case_id,
-                InvestigationSession.status == "active",
-            )
-            .order_by(InvestigationSession.last_activity_at.desc())
-        )
+        investigation = find_player_session(session, case_id, statuses=("active",))
         if investigation is None:
             raise RuntimeError("Najpierw rozpocznij śledztwo w aktach sprawy.")
 
@@ -64,7 +59,9 @@ def start_new_interrogation(
             else CharacterMemory.witness_id == character_id
         )
         memory = session.scalar(
-            select(CharacterMemory).where(CharacterMemory.case_id == case_id, memory_filter)
+            select(CharacterMemory).where(
+                CharacterMemory.session_id == investigation.id, memory_filter
+            )
         )
         previous_state = (memory.memory_data or {}).get("state") if memory is not None else None
         conversation = Interrogation(
@@ -110,7 +107,9 @@ def resume_interrogation(
         if conversation.status == "closed":
             raise RuntimeError("To przesłuchanie jest zamknięte i można je tylko przeglądać.")
         investigation = session.get(InvestigationSession, conversation.investigation_session_id)
-        if investigation is None or investigation.status != "active":
+        if investigation is None or investigation.profile_id != require_player_id():
+            raise LookupError("Nie znaleziono tego przesłuchania.")
+        if investigation.status != "active":
             raise RuntimeError("Ta sesja śledztwa nie jest aktywna; przesłuchanie jest tylko do odczytu.")
 
         for other in session.scalars(

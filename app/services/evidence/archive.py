@@ -4,8 +4,9 @@ from uuid import UUID
 
 from sqlalchemy import select
 
-from app.database.models import CaseRecord, Evidence, Location
+from app.database.models import CaseRecord, Evidence, EvidenceProgress, Location
 from app.database.session import SessionLocal
+from app.services.investigations.sessions import open_player_session, player_session_ids
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +62,16 @@ def list_case_evidence(case_id: UUID) -> EvidenceArchive:
             .where(Evidence.case_id == case_id)
             .order_by(Evidence.evidence_code)
         ).all()
+        # Each player sees only their own analysis and notes; without saved
+        # progress an item shows the case's starting status and no notes.
+        own = {
+            item.evidence_id: item
+            for item in session.scalars(
+                select(EvidenceProgress).where(
+                    EvidenceProgress.session_id.in_(player_session_ids(session, case_id))
+                )
+            )
+        }
         items = tuple(
             EvidenceArchiveItem(
                 id=evidence.id,
@@ -78,8 +89,12 @@ def list_case_evidence(case_id: UUID) -> EvidenceArchive:
                 related_events=tuple(EVENT_LABELS.get(str(item), _human_key(item)) for item in evidence.related_events),
                 importance=evidence.importance,
                 source=evidence.source,
-                analysis_status=evidence.analysis_status,
-                detective_notes=evidence.detective_notes,
+                analysis_status=(
+                    own[evidence.id].analysis_status
+                    if evidence.id in own
+                    else evidence.analysis_status
+                ),
+                detective_notes=own[evidence.id].detective_notes if evidence.id in own else "",
             )
             for evidence, location in rows
         )
@@ -95,5 +110,17 @@ def save_evidence_notes(evidence_id: UUID, notes: str, analysis_status: str) -> 
         evidence = session.get(Evidence, evidence_id)
         if evidence is None:
             raise LookupError("Nie znaleziono wskazanego dowodu.")
-        evidence.detective_notes = notes
-        evidence.analysis_status = analysis_status
+        investigation = open_player_session(session, evidence.case_id)
+        progress = session.scalar(
+            select(EvidenceProgress)
+            .where(
+                EvidenceProgress.session_id == investigation.id,
+                EvidenceProgress.evidence_id == evidence.id,
+            )
+            .with_for_update()
+        )
+        if progress is None:
+            progress = EvidenceProgress(session_id=investigation.id, evidence_id=evidence.id)
+            session.add(progress)
+        progress.detective_notes = notes
+        progress.analysis_status = analysis_status

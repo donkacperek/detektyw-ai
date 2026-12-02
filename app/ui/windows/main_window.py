@@ -16,17 +16,20 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.services.accounts.profiles import ProfileSummary, log_out
 from app.services.cases.bootstrap import initialize_local_data
 from app.ui.components.atmosphere import AtmosphereSurface
 from app.ui.components.icons import icon
 from app.ui.pages.ai_settings import AISettingsPage
 from app.ui.pages.case_detail import CaseDetailPage
 from app.ui.pages.case_library import CaseLibraryPage
-from app.ui.pages.dashboard import DashboardPage
+from app.ui.pages.dashboard import DashboardPage, recent_cases_key
 from app.ui.pages.deduction_board import DeductionBoardPage
 from app.ui.pages.evidence_archive import EvidenceArchivePage
 from app.ui.pages.interrogation import InterrogationPage
 from app.ui.pages.journal import JournalPage
+from app.ui.pages.leaderboard import LeaderboardPage
+from app.ui.pages.login import LoginPage
 from app.ui.pages.timeline import TimelinePage
 from app.ui.worker import AsyncRunner
 
@@ -41,6 +44,7 @@ PAGE_NAMES = {
     6: "Tablica dedukcji",
     7: "Chronologia",
     8: "Dziennik detektywa",
+    9: "Tabela wyników",
 }
 
 
@@ -84,16 +88,46 @@ class MainWindow(QMainWindow):
         brand_copy.addWidget(wordmark)
         brand_copy.addWidget(subbrand)
         sidebar_layout.addLayout(brand_copy)
-        sidebar_layout.addSpacing(34)
+        sidebar_layout.addSpacing(20)
+
+        player_card = QFrame()
+        player_card.setObjectName("playerCard")
+        player_layout = QHBoxLayout(player_card)
+        player_layout.setContentsMargins(12, 9, 10, 9)
+        player_layout.setSpacing(8)
+        player_copy = QVBoxLayout()
+        player_copy.setSpacing(0)
+        player_caption = QLabel("Zalogowany detektyw")
+        player_caption.setObjectName("playerCaption")
+        player_copy.addWidget(player_caption)
+        self.player_name = QLabel("")
+        self.player_name.setObjectName("playerName")
+        player_copy.addWidget(self.player_name)
+        player_layout.addLayout(player_copy, 1)
+        self.logout_button = QPushButton("Wyloguj")
+        self.logout_button.setObjectName("logoutButton")
+        self.logout_button.setIcon(icon("logout", "#a39e99", 16))
+        self.logout_button.setIconSize(QSize(14, 14))
+        self.logout_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.logout_button.setToolTip("Wyloguj się i wróć do ekranu wyboru detektywa")
+        self.logout_button.clicked.connect(self._log_out)
+        player_layout.addWidget(self.logout_button, 0, Qt.AlignmentFlag.AlignVCenter)
+        player_row = QHBoxLayout()
+        player_row.setContentsMargins(16, 0, 16, 0)
+        player_row.addWidget(player_card)
+        sidebar_layout.addLayout(player_row)
+        sidebar_layout.addSpacing(22)
 
         sidebar_layout.addWidget(self._group_label("Biurko"))
         self.nav_dashboard = self._nav_button("Gabinet", "home")
         self.nav_cases = self._nav_button("Kartoteka spraw", "archive")
         self.nav_detail = self._nav_button("Akta sprawy", "file")
+        self.nav_ranking = self._nav_button("Tabela wyników", "ranking")
         self.nav_dashboard.clicked.connect(lambda: self._show_page(0))
         self.nav_cases.clicked.connect(lambda: self._show_page(1))
         self.nav_detail.clicked.connect(self._open_selected_case)
-        for button in (self.nav_dashboard, self.nav_cases, self.nav_detail):
+        self.nav_ranking.clicked.connect(lambda: self._show_page(9))
+        for button in (self.nav_dashboard, self.nav_cases, self.nav_detail, self.nav_ranking):
             sidebar_layout.addWidget(button)
 
         sidebar_layout.addSpacing(22)
@@ -173,6 +207,7 @@ class MainWindow(QMainWindow):
         self.deduction_board = DeductionBoardPage(self.async_runner)
         self.timeline = TimelinePage(self.async_runner)
         self.journal = JournalPage(self.async_runner)
+        self.leaderboard = LeaderboardPage(self.async_runner)
         self.dashboard.open_cases.connect(lambda: self._show_page(1))
         self.dashboard.open_case.connect(self._open_case)
         self.case_library.open_case.connect(self._open_case)
@@ -202,15 +237,26 @@ class MainWindow(QMainWindow):
             self.deduction_board,
             self.timeline,
             self.journal,
+            self.leaderboard,
         ):
             self.pages.addWidget(page)
         content_layout.addWidget(self.pages, 1)
 
         root_layout.addWidget(sidebar)
         root_layout.addWidget(content, 1)
-        self.setCentralWidget(root)
+
+        # The game opens on the login screen; the office appears after logging in.
+        self.login_page = LoginPage(self.async_runner)
+        self.login_page.logged_in.connect(self._logged_in)
+        self.screens = QStackedWidget()
+        self.screens.setObjectName("screens")
+        self.screens.addWidget(self.login_page)
+        self.screens.addWidget(root)
+        self.setCentralWidget(self.screens)
+        self.screens.setCurrentWidget(self.login_page)
         self._show_page(0)
         self.case_library.board.set_reduced_motion(self.reduce_motion.isChecked())
+        self.login_page.set_reduced_motion(self.reduce_motion.isChecked())
 
     @staticmethod
     def _group_label(text: str) -> QLabel:
@@ -243,6 +289,7 @@ class MainWindow(QMainWindow):
             self.nav_deduction: 6,
             self.nav_timeline: 7,
             self.nav_journal: 8,
+            self.nav_ranking: 9,
         }
         for button, page in button_pages.items():
             active = index == page or (button is self.nav_detail and index in (4, 5, 6))
@@ -262,6 +309,8 @@ class MainWindow(QMainWindow):
             self.case_library.reload()
         elif index == 3 and self._database_is_ready:
             self.ai_settings.reload()
+        elif index == 9 and self._database_is_ready:
+            self.leaderboard.reload()
 
     def _open_selected_case(self) -> None:
         if self.current_case_id is None:
@@ -284,13 +333,14 @@ class MainWindow(QMainWindow):
         self.active_case_button.setText("  Ostatnie akta\n  Otwórz wybraną sprawę")
         self.active_case_button.setToolTip("Otwórz ostatnio wybrane akta")
         settings = QSettings()
+        settings_key = recent_cases_key()
         try:
-            recent = json.loads(settings.value("activity/recent-case-ids", "[]"))
+            recent = json.loads(settings.value(settings_key, "[]"))
         except (TypeError, ValueError):
             recent = []
         case_key = str(case_id)
         recent = [key for key in recent if isinstance(key, str) and key != case_key]
-        settings.setValue("activity/recent-case-ids", json.dumps([case_key, *recent[:4]]))
+        settings.setValue(settings_key, json.dumps([case_key, *recent[:4]]))
         self._show_page(2)
         self.case_detail.show_case(case_id)
 
@@ -351,10 +401,46 @@ class MainWindow(QMainWindow):
         if hasattr(self, "case_library"):
             self.case_library.board.set_reduced_motion(enabled)
             self.dashboard.set_reduced_motion(enabled)
+        if hasattr(self, "login_page"):
+            self.login_page.set_reduced_motion(enabled)
 
     def _refresh_pages(self) -> None:
         self.dashboard.reload()
         self.case_library.reload()
+        if self.pages.currentIndex() == 9:
+            self.leaderboard.reload()
+
+    def _logged_in(self, profile: ProfileSummary) -> None:
+        self.player_name.setText(profile.nickname)
+        self.player_name.setToolTip(f"Grasz jako {profile.nickname}")
+        self.setWindowTitle(f"AI DETEKTYW · {profile.nickname}")
+        self._clear_case_context()
+        self.screens.setCurrentIndex(1)
+        self._show_page(0)
+        self.case_library.reload()
+
+    def _log_out(self) -> None:
+        log_out()
+        self._clear_case_context()
+        self.player_name.setText("")
+        self.setWindowTitle("AI DETEKTYW")
+        self.screens.setCurrentWidget(self.login_page)
+        self.login_page.reset()
+
+    def _clear_case_context(self) -> None:
+        """Forget the previous player's open case so nothing of theirs stays on screen."""
+        self.current_case_id = None
+        self.case_detail.case_id = None
+        for button in (
+            self.nav_detail,
+            self.nav_evidence,
+            self.nav_deduction,
+            self.nav_timeline,
+            self.nav_journal,
+        ):
+            button.setEnabled(button is self.nav_detail)
+        self.active_case_button.setText("  Nie wybrano sprawy")
+        self.active_case_button.setToolTip("Otwórz ostatnio wybrane akta")
 
     def _case_session_started(self) -> None:
         self._refresh_pages()
@@ -371,8 +457,14 @@ class MainWindow(QMainWindow):
         self._refresh_pages()
         if self.pages.currentIndex() == 3:
             self.ai_settings.reload()
+        self.login_page.set_database_ready(True)
 
     def _database_failed(self, error_type: str) -> None:
+        self.login_page.set_database_ready(
+            False,
+            "Nie udało się połączyć z lokalnym archiwum (PostgreSQL). "
+            "Uruchom Docker Desktop i bazę, a potem otwórz grę ponownie.",
+        )
         self.database_status.setText("●  Archiwum niedostępne")
         self.database_status.setToolTip(
             f"Nie udało się połączyć z lokalnym PostgreSQL ({error_type}). Sprawdź Docker Desktop."

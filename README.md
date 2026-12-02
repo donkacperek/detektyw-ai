@@ -2,6 +2,16 @@
 
 Lokalna aplikacja detektywistyczna dla Windows 11. Akta i postęp są przechowywane na tym komputerze w PostgreSQL uruchomionym przez Docker Desktop. Po wybraniu dostawcy pytania online trafiają do niego wraz z profilem postaci, jej dozwoloną wiedzą i sekretami, pokazanymi dowodami, maksymalnie 12 ostatnimi wiadomościami oraz krótką pamięcią wcześniejszych przesłuchań tej samej postaci. Aplikacja pokazuje tę informację w widoku przesłuchania.
 
+## Konta graczy i tabela wyników
+
+- Gra startuje od ekranu logowania. Gracz wpisuje swój nick i klika „Graj jako ten detektyw” albo „Załóż nowe konto”. Nie ma hasła: konto rozpoznaje się wyłącznie po nicku.
+- Nick jest unikalny bez względu na wielkość liter i spacje („Adam”, „adam” i „ ADAM ” to to samo konto). Gdy nick jest zajęty, przycisk zakładania konta jest zablokowany, a baza dodatkowo pilnuje unikalności.
+- Każde konto ma własny, osobny postęp w całej puli spraw: śledztwa, notatki i statusy dowodów, dziennik, rekonstrukcje w chronologii, tablicę dedukcji z czerwonymi sznurkami oraz rozmowy i pamięć postaci.
+- Przycisk „Wyloguj” w panelu bocznym wraca do ekranu logowania.
+- „Tabela wyników” (w menu i na ekranie logowania) układa graczy według procentu rozwiązania. Domyślnie to średnia ze wszystkich spraw (nierozpoczęte liczą się jako 0%), ale można też wybrać jedną sprawę.
+- Procent liczy się sam z zapisanego postępu, według kryteriów rozwiązania sprawy: 30% kluczowe dowody oznaczone jako przeanalizowane, 25% ujawnione sprzeczności (pokazanie postaci właściwych dowodów), 20% przesłuchane postacie, 15% kluczowe dowody połączone sznurkiem na tablicy, 10% własne wnioski (do 5 notatek). Szczegóły widać w panelu „Twój postęp”.
+- Śledztwa zapisane przed wprowadzeniem kont zostają w bazie, ale nie są przypisane do żadnego konta, więc każdy gracz zaczyna od zera.
+
 ## Widoki śledztwa
 
 - Gabinet i tablica spraw z lokalnie zapisanym układem akt.
