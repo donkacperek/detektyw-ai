@@ -32,10 +32,12 @@ from app.database.models import (
     WitnessKnowledge,
 )
 from app.database.session import SessionLocal
+from app.services.accounts.current import require_player_id
 from app.services.cases.scenario_schema import CaseScenarioPackage, CharacterSpec
 from app.services.interrogations.personality import profile_for_prompt
 from app.services.interrogations.prompts import build_system_prompt, build_user_context
 from app.services.interrogations.state import advance_state, initial_state, normalized_question
+from app.services.investigations.sessions import find_player_session
 
 
 CharacterKind = Literal["suspect", "witness"]
@@ -313,14 +315,7 @@ def prepare_interview(
             ):
                 raise LookupError("To przesłuchanie nie należy do tej sprawy i postaci.")
         else:
-            investigation = session.scalar(
-                select(InvestigationSession)
-                .where(
-                    InvestigationSession.case_id == case_id,
-                    InvestigationSession.status == "active",
-                )
-                .order_by(InvestigationSession.last_activity_at.desc())
-            )
+            investigation = find_player_session(session, case_id, statuses=("active",))
             if investigation is None:
                 raise RuntimeError("Najpierw rozpocznij śledztwo w aktach sprawy.")
             conversation = session.scalar(
@@ -340,12 +335,16 @@ def prepare_interview(
             investigation = session.get(
                 InvestigationSession, conversation.investigation_session_id
             )
-            if investigation is None or investigation.status != "active":
+            if investigation is None or investigation.profile_id != require_player_id():
+                raise LookupError("To przesłuchanie nie należy do tej sprawy i postaci.")
+            if investigation.status != "active":
                 raise RuntimeError("Sesja śledztwa nie jest aktywna; przesłuchanie można tylko przeglądać.")
         if investigation is None:
             raise RuntimeError("Najpierw rozpocznij śledztwo w aktach sprawy.")
 
-        memory_row = _get_character_memory_row(session, case_id, character_id, character_kind)
+        memory_row = _get_character_memory_row(
+            session, investigation.id, character_id, character_kind
+        )
         memory = dict(memory_row.memory_data or {}) if memory_row is not None else {}
         snapshot = dict(conversation.context_snapshot or {}) if conversation is not None else {}
         already_shown = set(_string_list(memory.get("presented_evidence_keys")))
@@ -892,11 +891,12 @@ def _persist_turn(
         )
 
         memory = _get_character_memory_row(
-            session, prepared.case_id, prepared.character_id, prepared.character_kind, lock=True
+            session, investigation.id, prepared.character_id, prepared.character_kind, lock=True
         )
         if memory is None:
             memory = CharacterMemory(
                 case_id=prepared.case_id,
+                session_id=investigation.id,
                 suspect_id=prepared.character_id if prepared.character_kind == "suspect" else None,
                 witness_id=prepared.character_id if prepared.character_kind == "witness" else None,
                 memory_data={},
@@ -936,11 +936,9 @@ def _persist_turn(
         )
         memory_data["statements"] = statements[-20:]
         memory.memory_data = memory_data
-        person.stress_level = prepared.proposed_state["stress"]
+        # The character's stress lives in this player's memory row; the shared
+        # character record keeps its starting value so other players start fresh.
         investigation.last_activity_at = now
-        case = session.get(CaseRecord, prepared.case_id)
-        if case is not None:
-            case.status = "active"
         session.flush()
         saved_conversation_id = conversation.id
 
@@ -963,7 +961,7 @@ def _persist_turn(
 
 def _get_character_memory_row(
     session: Any,
-    case_id: UUID,
+    investigation_id: UUID,
     character_id: UUID,
     kind: CharacterKind,
     *,
@@ -974,7 +972,9 @@ def _get_character_memory_row(
         if kind == "suspect"
         else CharacterMemory.witness_id == character_id
     )
-    query = select(CharacterMemory).where(CharacterMemory.case_id == case_id, person_filter)
+    query = select(CharacterMemory).where(
+        CharacterMemory.session_id == investigation_id, person_filter
+    )
     if lock:
         query = query.with_for_update()
     return session.scalar(query)

@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from app.database.models import CaseRecord, Evidence, Location, TimelineEvent
 from app.database.session import SessionLocal
+from app.services.investigations.sessions import open_player_session, player_session_ids
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +66,7 @@ def get_case_timeline(case_id: UUID) -> CaseTimeline:
         event_query = select(TimelineEvent).where(
             TimelineEvent.case_id == case_id,
             TimelineEvent.is_canonical.is_(False),
+            TimelineEvent.session_id.in_(player_session_ids(session, case_id)),
         )
         for event in session.scalars(event_query).all():
             source_codes = tuple(
@@ -121,8 +123,10 @@ def add_reconstruction_event(
             source = session.get(Evidence, evidence_id)
             if source is None or source.case_id != case_id:
                 raise ValueError("Wybrany dowód nie należy do tej sprawy.")
+        investigation = open_player_session(session, case_id)
         event = TimelineEvent(
             case_id=case_id,
+            session_id=investigation.id,
             title=title,
             description=description,
             start_at=occurred_at,
@@ -143,6 +147,7 @@ def delete_reconstruction_event(case_id: UUID, event_id: UUID) -> None:
                 TimelineEvent.id == event_id,
                 TimelineEvent.case_id == case_id,
                 TimelineEvent.is_canonical.is_(False),
+                TimelineEvent.session_id.in_(player_session_ids(session, case_id)),
             )
         )
         if event is None:

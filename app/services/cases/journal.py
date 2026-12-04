@@ -6,8 +6,9 @@ from uuid import UUID
 
 from sqlalchemy import select
 
-from app.database.models import CaseRecord, DetectiveNote, Evidence, InvestigationSession
+from app.database.models import CaseRecord, DetectiveNote, Evidence
 from app.database.session import SessionLocal
+from app.services.investigations.sessions import open_player_session, player_session_ids
 
 
 NOTE_TYPES = {"note", "discovery", "contradiction", "question"}
@@ -44,7 +45,10 @@ def list_case_journal(case_id: UUID) -> CaseJournal:
         evidence = tuple((item.id, item.evidence_code, item.name) for item in evidence_rows)
         notes = session.scalars(
             select(DetectiveNote)
-            .where(DetectiveNote.case_id == case_id)
+            .where(
+                DetectiveNote.case_id == case_id,
+                DetectiveNote.session_id.in_(player_session_ids(session, case_id)),
+            )
             .order_by(DetectiveNote.updated_at.desc(), DetectiveNote.created_at.desc())
         ).all()
         entries = tuple(
@@ -94,17 +98,10 @@ def save_journal_entry(
             if evidence is None or evidence.case_id != case_id:
                 raise ValueError("Wybrany dowód nie należy do tej sprawy.")
         if entry_id is None:
-            investigation = session.scalar(
-                select(InvestigationSession)
-                .where(
-                    InvestigationSession.case_id == case_id,
-                    InvestigationSession.status.in_(("active", "paused")),
-                )
-                .order_by(InvestigationSession.last_activity_at.desc())
-            )
+            investigation = open_player_session(session, case_id)
             entry = DetectiveNote(
                 case_id=case_id,
-                session_id=investigation.id if investigation else None,
+                session_id=investigation.id,
                 title=title,
                 note_type=note_type,
                 content=content,
@@ -116,6 +113,7 @@ def save_journal_entry(
                 select(DetectiveNote).where(
                     DetectiveNote.id == entry_id,
                     DetectiveNote.case_id == case_id,
+                    DetectiveNote.session_id.in_(player_session_ids(session, case_id)),
                 )
             )
             if entry is None:
@@ -134,6 +132,7 @@ def delete_journal_entry(case_id: UUID, entry_id: UUID) -> None:
             select(DetectiveNote).where(
                 DetectiveNote.id == entry_id,
                 DetectiveNote.case_id == case_id,
+                DetectiveNote.session_id.in_(player_session_ids(session, case_id)),
             )
         )
         if entry is None:

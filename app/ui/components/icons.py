@@ -28,6 +28,8 @@ def icon(name: str, color: str = "#8a8582", size: int = 20) -> QIcon:
         "timeline": _timeline,
         "journal": _journal,
         "settings": _settings,
+        "ranking": _ranking,
+        "logout": _logout,
     }.get(name)
     if draw is not None:
         draw(painter)
@@ -116,3 +118,22 @@ def _settings(p: QPainter) -> None:
             QPointF(12 + cos(theta) * 5.2, 12 + sin(theta) * 5.2),
             QPointF(12 + cos(theta) * 8.5, 12 + sin(theta) * 8.5),
         )
+
+
+def _ranking(p: QPainter) -> None:
+    # Three podium steps: second, first, third.
+    p.drawRect(3, 12, 6, 8)
+    p.drawRect(9, 7, 6, 13)
+    p.drawRect(15, 14, 6, 6)
+    p.drawLine(12, 3, 12, 5)
+
+
+def _logout(p: QPainter) -> None:
+    path = QPainterPath(QPointF(13, 4))
+    path.lineTo(5, 4)
+    path.lineTo(5, 20)
+    path.lineTo(13, 20)
+    p.drawPath(path)
+    p.drawLine(10, 12, 20, 12)
+    p.drawLine(16.5, 8.5, 20, 12)
+    p.drawLine(16.5, 15.5, 20, 12)

@@ -18,6 +18,7 @@ from app.database.session import SessionLocal
 from app.services.cases.scenario_schema import CaseScenarioPackage
 from app.services.interrogations.personality import resolve_gender
 from app.services.interrogations.state import initial_state
+from app.services.investigations.sessions import find_player_session, player_session_ids
 
 
 CharacterKind = Literal["suspect", "witness"]
@@ -90,14 +91,7 @@ def get_interrogation_view(
             if profile is not None:
                 gender = resolve_gender(profile)
 
-        active_investigation = session.scalar(
-            select(InvestigationSession)
-            .where(
-                InvestigationSession.case_id == case_id,
-                InvestigationSession.status == "active",
-            )
-            .order_by(InvestigationSession.last_activity_at.desc())
-        )
+        active_investigation = find_player_session(session, case_id, statuses=("active",))
         person_filter = (
             Interrogation.suspect_id == character_id
             if kind == "suspect"
@@ -105,7 +99,11 @@ def get_interrogation_view(
         )
         conversations = session.scalars(
             select(Interrogation)
-            .where(Interrogation.case_id == case_id, person_filter)
+            .where(
+                Interrogation.case_id == case_id,
+                person_filter,
+                Interrogation.investigation_session_id.in_(player_session_ids(session, case_id)),
+            )
             .order_by(Interrogation.started_at.asc(), Interrogation.id.asc())
         ).all()
 

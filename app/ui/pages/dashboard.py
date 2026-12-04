@@ -7,6 +7,7 @@ from uuid import UUID
 from PySide6.QtCore import QSettings, Qt, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
+from app.services.accounts.current import current_player
 from app.services.cases.queries import (
     CaseSummary,
     DashboardNoteSummary,
@@ -26,12 +27,20 @@ MONTHS = (
 )
 
 
-def greeting(now: datetime) -> str:
+def greeting(now: datetime, nickname: str | None = None) -> str:
+    who = nickname or "detektywie"
     if now.hour >= 22 or now.hour < 5:
-        return "Późno już, detektywie."
+        return f"Późno już, {who}."
     if now.hour >= 18:
-        return "Dobry wieczór, detektywie."
-    return "Dzień dobry, detektywie."
+        return f"Dobry wieczór, {who}."
+    return f"Dzień dobry, {who}."
+
+
+def recent_cases_key() -> str:
+    """QSettings key of recently opened cases, kept separately for each account."""
+    player = current_player()
+    owner = str(player.id) if player is not None else "guest"
+    return f"activity/{owner}/recent-case-ids"
 
 
 def office_date(now: datetime) -> str:
@@ -47,6 +56,7 @@ class DashboardPage(QWidget):
         self.async_runner = async_runner
         self._featured_case: CaseSummary | None = None
         self._busy = False
+        self._reload_pending = False
         self._has_loaded_state = False
 
         outer = QVBoxLayout(self)
@@ -149,16 +159,19 @@ class DashboardPage(QWidget):
 
     def reload(self) -> None:
         if self._busy:
+            # Re-read once the running load ends, e.g. after another player logs in.
+            self._reload_pending = True
             return
         self._busy = True
         now = datetime.now()
-        self.title.setText(greeting(now))
+        player = current_player()
+        self.title.setText(greeting(now, player.nickname if player else None))
         self.date_line.setText(office_date(now))
         if not self._has_loaded_state:
             self.hero_label.setText("Odczyt akt")
             self.active_text.setText("Otwieram lokalne archiwum…")
         try:
-            stored_ids = json.loads(QSettings().value("activity/recent-case-ids", "[]"))
+            stored_ids = json.loads(QSettings().value(recent_cases_key(), "[]"))
             recent_ids = [UUID(value) for value in stored_ids if isinstance(value, str)]
         except (TypeError, ValueError):
             recent_ids = []
@@ -184,6 +197,10 @@ class DashboardPage(QWidget):
     ) -> None:
         self._busy = False
         self._has_loaded_state = True
+        if self._reload_pending:
+            self._reload_pending = False
+            self.reload()
+            return
         summary, cases, notes, recent_cases = result
         self.archive_summary.setText(
             f"W toku: {summary.active_cases}\n"
@@ -303,6 +320,10 @@ class DashboardPage(QWidget):
     def _show_error(self, error_type: str) -> None:
         self._busy = False
         self._has_loaded_state = True
+        if self._reload_pending:
+            self._reload_pending = False
+            self.reload()
+            return
         self.archive_summary.setText("Archiwum niedostępne")
         self.hero_label.setText("Nie można otworzyć akt")
         self.active_text.setText("Lokalne archiwum jest niedostępne.")

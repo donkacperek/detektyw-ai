@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -7,12 +6,15 @@ from sqlalchemy import func, select
 from app.database.models import (
     CaseRecord,
     Evidence,
+    EvidenceProgress,
     InvestigationSession,
     Location,
     Suspect,
     Witness,
 )
 from app.database.session import SessionLocal
+from app.services.accounts.current import current_player
+from app.services.investigations.sessions import find_player_session, open_player_session
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +80,29 @@ class CaseDetails:
     session_is_active: bool
 
 
+def _player_statuses(session, case_ids: list[UUID]) -> dict[UUID, str]:
+    """Case status as the logged-in player sees it: their own investigation decides."""
+    player = current_player()
+    if player is None or not case_ids:
+        return {}
+    rows = session.execute(
+        select(InvestigationSession.case_id, InvestigationSession.status).where(
+            InvestigationSession.profile_id == player.id,
+            InvestigationSession.case_id.in_(case_ids),
+        )
+    ).all()
+    return {
+        case_id: "solved" if status in {"submitted", "completed"} else "active"
+        for case_id, status in rows
+    }
+
+
+def _status_for(record: CaseRecord, statuses: dict[UUID, str]) -> str:
+    if record.status == "archived":
+        return "archived"
+    return statuses.get(record.id, "available")
+
+
 def list_cases(search: str = "") -> list[CaseSummary]:
     statement = select(CaseRecord).order_by(CaseRecord.created_at.desc())
     if search.strip():
@@ -90,6 +115,7 @@ def list_cases(search: str = "") -> list[CaseSummary]:
 
     with SessionLocal() as session:
         records = session.scalars(statement).all()
+        statuses = _player_statuses(session, [record.id for record in records])
         return [
             CaseSummary(
                 id=record.id,
@@ -97,7 +123,7 @@ def list_cases(search: str = "") -> list[CaseSummary]:
                 title=record.title,
                 synopsis=record.synopsis,
                 difficulty=record.difficulty,
-                status=record.status,
+                status=_status_for(record, statuses),
                 estimated_minutes=record.estimated_minutes,
             )
             for record in records
@@ -106,24 +132,32 @@ def list_cases(search: str = "") -> list[CaseSummary]:
 
 def get_dashboard_summary() -> DashboardSummary:
     with SessionLocal() as session:
-        total, active, available, solved = session.execute(
-            select(
-                func.count(CaseRecord.id),
-                func.count(CaseRecord.id).filter(CaseRecord.status == "active"),
-                func.count(CaseRecord.id).filter(CaseRecord.status == "available"),
-                func.count(CaseRecord.id).filter(CaseRecord.status == "solved"),
-            )
-        ).one()
-        return DashboardSummary(total, active, available, solved)
+        records = session.scalars(select(CaseRecord)).all()
+        statuses = _player_statuses(session, [record.id for record in records])
+        values = [_status_for(record, statuses) for record in records]
+        return DashboardSummary(
+            len(values),
+            values.count("active"),
+            values.count("available"),
+            values.count("solved"),
+        )
 
 
 def get_recent_dashboard_notes(limit: int = 3) -> list[DashboardNoteSummary]:
+    player = current_player()
+    if player is None:
+        return []
     with SessionLocal() as session:
         rows = session.execute(
-            select(CaseRecord, Evidence)
+            select(CaseRecord, Evidence, EvidenceProgress)
             .join(Evidence, Evidence.case_id == CaseRecord.id)
-            .where(func.length(func.trim(Evidence.detective_notes)) > 0)
-            .order_by(Evidence.updated_at.desc())
+            .join(EvidenceProgress, EvidenceProgress.evidence_id == Evidence.id)
+            .join(InvestigationSession, InvestigationSession.id == EvidenceProgress.session_id)
+            .where(
+                InvestigationSession.profile_id == player.id,
+                func.length(func.trim(EvidenceProgress.detective_notes)) > 0,
+            )
+            .order_by(EvidenceProgress.updated_at.desc())
             .limit(limit)
         ).all()
         return [
@@ -132,9 +166,9 @@ def get_recent_dashboard_notes(limit: int = 3) -> list[DashboardNoteSummary]:
                 case_title=case.title,
                 evidence_code=evidence.evidence_code,
                 evidence_name=evidence.name,
-                note=evidence.detective_notes,
+                note=progress.detective_notes,
             )
-            for case, evidence in rows
+            for case, evidence, progress in rows
         ]
 
 
@@ -150,6 +184,7 @@ def get_recent_cases(limit: int = 3, case_ids: list[UUID] | None = None) -> list
                 .order_by(CaseRecord.updated_at.desc(), CaseRecord.created_at.desc())
                 .limit(limit)
             ).all()
+        statuses = _player_statuses(session, [record.id for record in records])
         return [
             CaseSummary(
                 id=record.id,
@@ -157,7 +192,7 @@ def get_recent_cases(limit: int = 3, case_ids: list[UUID] | None = None) -> list
                 title=record.title,
                 synopsis=record.synopsis,
                 difficulty=record.difficulty,
-                status=record.status,
+                status=_status_for(record, statuses),
                 estimated_minutes=record.estimated_minutes,
             )
             for record in records
@@ -224,21 +259,14 @@ def get_case_details(case_id: UUID) -> CaseDetails:
                 .order_by(Evidence.evidence_code)
             )
         )
-        active_session = session.scalar(
-            select(InvestigationSession)
-            .where(
-                InvestigationSession.case_id == case_id,
-                InvestigationSession.status.in_(("active", "paused")),
-            )
-            .order_by(InvestigationSession.last_activity_at.desc())
-        )
+        active_session = find_player_session(session, case_id)
         summary = CaseSummary(
             id=case.id,
             case_code=case.case_code,
             title=case.title,
             synopsis=case.synopsis,
             difficulty=case.difficulty,
-            status=case.status,
+            status=_status_for(case, _player_statuses(session, [case.id])),
             estimated_minutes=case.estimated_minutes,
         )
         return CaseDetails(
@@ -256,24 +284,8 @@ def start_investigation(case_id: UUID) -> UUID:
         case = session.get(CaseRecord, case_id)
         if case is None:
             raise LookupError("Nie znaleziono tej sprawy w lokalnym archiwum.")
-        if case.status in {"solved", "archived"}:
+        if case.status == "archived":
             raise ValueError("Ta sprawa nie jest już dostępna do prowadzenia.")
-
-        current = session.scalar(
-            select(InvestigationSession)
-            .where(
-                InvestigationSession.case_id == case_id,
-                InvestigationSession.status.in_(("active", "paused")),
-            )
-            .order_by(InvestigationSession.last_activity_at.desc())
-        )
-        now = datetime.now(timezone.utc)
-        if current is None:
-            current = InvestigationSession(case_id=case_id, status="active", board_layout={})
-            session.add(current)
-        else:
-            current.status = "active"
-            current.last_activity_at = now
-        case.status = "active"
+        current = open_player_session(session, case_id)
         session.flush()
         return current.id

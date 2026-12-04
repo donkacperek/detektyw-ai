@@ -208,6 +208,10 @@ class TimelineEvent(UUIDPrimaryKey, TimestampMixin, Base):
     case_id: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("cases.id"), nullable=False
     )
+    # Player reconstructions belong to one investigation; canonical events have none.
+    session_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("investigation_sessions.id")
+    )
     location_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("locations.id"))
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
