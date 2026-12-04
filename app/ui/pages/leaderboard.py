@@ -165,11 +165,15 @@ class LeaderboardPage(QWidget):
             total.setRange(0, 100)
             total.setValue(case.percent)
             total.setFormat(
-                f"{case.percent}% rozwiązania" if case.started else "Śledztwo nierozpoczęte"
+                f"Raport złożony: {case.percent}/100 pkt"
+                if case.report_score is not None
+                else f"{case.percent}% rozwiązania"
+                if case.started
+                else "Śledztwo nierozpoczęte"
             )
             self.mine_layout.insertWidget(position, total)
             position += 1
-            for part in case.parts:
+            for part in () if case.report_score is not None else case.parts:
                 row = QLabel(f"{part.label}: {part.done} z {part.total}  ·  waga {part.weight}%")
                 row.setObjectName("panelCaption")
                 row.setWordWrap(True)

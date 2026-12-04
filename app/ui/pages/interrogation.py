@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPlainTextEdit,
+    QProgressBar,
     QPushButton,
     QScrollArea,
     QVBoxLayout,
@@ -23,6 +24,7 @@ from app.services.interrogations.conversations import (
     resume_interrogation,
     start_new_interrogation,
 )
+from app.services.interrogations.state import STAGE_LABELS, crack_stage, state_label
 from app.services.interrogations.queries import (
     ConversationLine,
     InterrogationView,
@@ -93,6 +95,33 @@ class InterrogationPage(QWidget):
         self.person_state.setObjectName("eyebrow")
         self.person_state.setWordWrap(True)
         dossier_layout.addWidget(self.person_state)
+
+        # How much of their story the character still holds together.
+        composure_head = QHBoxLayout()
+        composure_title = QLabel("Opanowanie")
+        composure_title.setObjectName("sectionLabel")
+        composure_head.addWidget(composure_title)
+        composure_head.addStretch(1)
+        self.stage_badge = QLabel(STAGE_LABELS["calm"])
+        self.stage_badge.setObjectName("stageBadge")
+        self.stage_badge.setProperty("stage", "calm")
+        composure_head.addWidget(self.stage_badge)
+        dossier_layout.addLayout(composure_head)
+        self.composure_bar = QProgressBar()
+        self.composure_bar.setObjectName("composureBar")
+        self.composure_bar.setRange(0, 100)
+        self.composure_bar.setTextVisible(False)
+        self.composure_bar.setFixedHeight(8)
+        self.composure_bar.setProperty("stage", "calm")
+        self.composure_bar.setAccessibleName("Opanowanie przesłuchiwanej osoby")
+        dossier_layout.addWidget(self.composure_bar)
+        self.composure_hint = QLabel(
+            "Trudne, konkretne pytania i dowody, które dotyczą tej osoby, łamią jej opór. "
+            "Gdy zacznie pękać, powie, co wie o sprawcy."
+        )
+        self.composure_hint.setObjectName("composureHint")
+        self.composure_hint.setWordWrap(True)
+        dossier_layout.addWidget(self.composure_hint)
         divider = QFrame()
         divider.setObjectName("hairline")
         divider.setFixedHeight(1)
@@ -183,6 +212,29 @@ class InterrogationPage(QWidget):
         self.evidence_combo.setAccessibleName("Dowód przedstawiany rozmówcy")
         evidence_row.addWidget(self.evidence_combo, 1)
         input_layout.addLayout(evidence_row)
+
+        tactics_row = QHBoxLayout()
+        tactics_row.setSpacing(6)
+        tactics_label = QLabel("Szybkie pytania")
+        tactics_label.setObjectName("muted")
+        tactics_row.addWidget(tactics_label)
+        self.tactic_buttons: list[QPushButton] = []
+        for key, title in (
+            ("alibi", "Alibi"),
+            ("detail", "Szczegóły"),
+            ("evidence", "Wyjaśnij dowód"),
+            ("press", "Naciskaj"),
+            ("culprit", "Kto to zrobił?"),
+        ):
+            button = QPushButton(title)
+            button.setObjectName("tacticChip")
+            button.setProperty("tactic", key)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.clicked.connect(lambda _checked=False, value=key: self._use_tactic(value))
+            tactics_row.addWidget(button)
+            self.tactic_buttons.append(button)
+        tactics_row.addStretch(1)
+        input_layout.addLayout(tactics_row)
 
         self.question_input = QPlainTextEdit()
         self.question_input.setObjectName("questionInput")
@@ -314,10 +366,14 @@ class InterrogationPage(QWidget):
         self.protocol_subject.setText(f"Osoba przesłuchiwana: {view.character_name}, {view.occupation[:1].lower()}{view.occupation[1:]}")
         role = "Podejrzany" if view.kind == "suspect" else "Świadek"
         self.person_role.setText(f"{role}, {view.occupation[:1].lower()}{view.occupation[1:]}")
-        from app.services.interrogations.state import state_label
-
+        self._gender = view.gender
         label = state_label(view.conversation_state)
-        self.person_state.setText(label[:1].upper() + label[1:])
+        label = label[:1].upper() + label[1:]
+        self._show_composure(view.conversation_state)
+        # The stage badge already says it when the character is cracking.
+        stage_text = STAGE_LABELS[crack_stage(view.conversation_state)].casefold()
+        self.person_state.setVisible(stage_text not in label.casefold())
+        self.person_state.setText(label)
         self.person_bio.setText(view.biography)
         provider_label = PROVIDER_LABELS.get(preferences.preferred_provider, preferences.preferred_provider)
         if preferences.preferred_provider == "simulated":
@@ -356,6 +412,39 @@ class InterrogationPage(QWidget):
         self.new_conversation_button.setEnabled(view.can_start_new)
         self.send_button.setEnabled(view.can_continue and view.conversation_id is not None)
         self.question_input.setEnabled(view.can_continue and view.conversation_id is not None)
+        for button in self.tactic_buttons:
+            button.setEnabled(view.can_continue and view.conversation_id is not None)
+
+    def _show_composure(self, state: dict[str, float]) -> None:
+        stage = crack_stage(state)
+        composure = round(100 * float(state.get("composure", 1.0)))
+        self.composure_bar.setValue(max(0, min(100, composure)))
+        self.stage_badge.setText(STAGE_LABELS[stage])
+        for widget in (self.composure_bar, self.stage_badge):
+            widget.setProperty("stage", stage)
+            widget.style().unpolish(widget)
+            widget.style().polish(widget)
+
+    def _use_tactic(self, tactic: str) -> None:
+        female = getattr(self, "_gender", "") == "female"
+        you = "pani" if female else "pan"
+        you_acc = "panią" if female else "pana"
+        was = "była" if female else "był"
+        did = "robiła" if female else "robił"
+        questions = {
+            "alibi": f"Gdzie dokładnie {you} {was} w chwili zdarzenia i kto może to potwierdzić?",
+            "detail": f"Co dokładnie {you} {did} tamtego wieczoru, krok po kroku?",
+            "evidence": f"Jak {you} wyjaśni ten dowód? Proszę mi powiedzieć prawdę.",
+            "press": f"Nie wierzę w tę wersję. Wiem, że {you} coś ukrywa. Dlaczego {you} kłamie?",
+            "culprit": f"Kto {you_acc} zdaniem to zrobił i dlaczego?",
+        }
+        self.question_input.setPlainText(questions[tactic])
+        if tactic == "evidence" and self.evidence_combo.currentData() is None and self.evidence_combo.count() > 1:
+            self.evidence_combo.showPopup()
+        self.question_input.setFocus()
+        cursor = self.question_input.textCursor()
+        cursor.movePosition(cursor.MoveOperation.End)
+        self.question_input.setTextCursor(cursor)
 
     def _render_history(self, history: tuple[ConversationLine, ...], character_name: str) -> None:
         self._clear_transcript()
@@ -375,7 +464,7 @@ class InterrogationPage(QWidget):
             row.setContentsMargins(0, 0, 0, 0)
             row.setSpacing(18)
             # Typed records name the speaker in capitals, as a real protocol would.
-            who = "DETEKTYW" if line.speaker == "detective" else "PROTOKÓŁ" if line.speaker == "system" else surname.upper()
+            who = "DETEKTYW" if line.speaker == "detective" else "ADNOTACJA" if line.speaker == "system" else surname.upper()
             speaker = QLabel(f"{who}:")
             speaker.setObjectName("protocolSpeaker")
             speaker.setProperty("speaker", line.speaker)
@@ -473,6 +562,10 @@ class InterrogationPage(QWidget):
         self.send_status.setText(
             turn.notice or f"Zapisano w lokalnych aktach  ·  {turn.provider} / {turn.model}{token_info}"
         )
+        if turn.stage_changed:
+            self.send_status.setText(
+                f"{STAGE_LABELS[turn.stage]}! " + self.send_status.text()
+            )
         self.send_status.setObjectName("statusGood" if not turn.notice else "statusInfo")
         self.send_status.style().unpolish(self.send_status)
         self.send_status.style().polish(self.send_status)

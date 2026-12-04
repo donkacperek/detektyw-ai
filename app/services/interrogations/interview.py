@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import re
 from copy import deepcopy
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import Any, Literal
 from uuid import UUID
@@ -36,7 +36,15 @@ from app.services.accounts.current import require_player_id
 from app.services.cases.scenario_schema import CaseScenarioPackage, CharacterSpec
 from app.services.interrogations.personality import profile_for_prompt
 from app.services.interrogations.prompts import build_system_prompt, build_user_context
-from app.services.interrogations.state import advance_state, initial_state, normalized_question
+from app.services.interrogations.state import (
+    STAGE_ORDER,
+    STAGE_PROTOCOL_NOTES,
+    CrackStage,
+    advance_state,
+    crack_stage,
+    initial_state,
+    normalized_question,
+)
 from app.services.investigations.sessions import find_player_session
 
 
@@ -114,6 +122,8 @@ class InterrogationTurn:
     input_tokens: int
     output_tokens: int
     notice: str | None = None
+    stage: CrackStage = "calm"
+    stage_changed: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,6 +152,9 @@ class PreparedInterview:
     session_id: UUID
     max_output_tokens: int
     other_character_names: frozenset[str]
+    contradictions_by_lie: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    previous_stage: CrackStage = "calm"
+    stage: CrackStage = "calm"
 
 
 def parse_interview_response(
@@ -385,18 +398,6 @@ def prepare_interview(
             and not set(item.reveal_evidence_keys) <= already_shown
         }
 
-        contradiction_specs = {
-            item.key: item for item in scenario.contradictions if item.lie_key in own_lies
-        }
-        confrontable_lies: dict[str, str] = {}
-        active_contradiction_keys: list[str] = []
-        for contradiction_key, contradiction in contradiction_specs.items():
-            lie = own_lies[contradiction.lie_key]
-            required = set(contradiction.evidence_keys) | set(lie.reveal_evidence_keys)
-            if required and required <= already_shown:
-                confrontable_lies[lie.key] = lie.truth
-                active_contradiction_keys.append(contradiction_key)
-
         history: list[dict[str, str]] = []
         expected_last_sequence = 0
         if conversation is not None:
@@ -438,13 +439,65 @@ def prepare_interview(
             snapshot.get("presented_evidence_keys")
         ):
             new_evidence = True
+        contradiction_specs = {
+            item.key: item for item in scenario.contradictions if item.lie_key in own_lies
+        }
+        confrontable_lies: dict[str, str] = {}
+        active_contradiction_keys: list[str] = []
+        for contradiction_key, contradiction in contradiction_specs.items():
+            lie = own_lies[contradiction.lie_key]
+            required = set(contradiction.evidence_keys) | set(lie.reveal_evidence_keys)
+            if required and required <= already_shown:
+                confrontable_lies[lie.key] = lie.truth
+                active_contradiction_keys.append(contradiction_key)
+
+        previous_stage = crack_stage(state)
+        known_contradictions = set(_string_list(memory.get("contradiction_keys")))
+        new_contradiction = bool(set(active_contradiction_keys) - known_contradictions)
+        concerns_character = bool(
+            presented_evidence_code
+            and presented_evidence_code in evidence_specs
+            and character.key in evidence_specs[presented_evidence_code].related_character_keys
+        )
         state = advance_state(
             state,
             question=question,
             evidence_strength=evidence_strength if new_evidence else 0.0,
             verified_contradiction=bool(active_contradiction_keys),
             repeated_question=repeated_question,
+            evidence_concerns_character=concerns_character and new_evidence,
+            new_contradiction=new_contradiction,
+            attitude=person.attitude,
         )
+        stage = crack_stage(state)
+        # Under pressure the character stops needing a complete set of
+        # counter-evidence before dropping a lie.
+        evidence_backed_lies = set(confrontable_lies)
+        for lie_key, lie in own_lies.items():
+            if lie_key in confrontable_lies:
+                continue
+            if lie_key in admitted_before:
+                confrontable_lies[lie_key] = lie.truth
+                continue
+            linked = set(lie.reveal_evidence_keys)
+            for contradiction in contradiction_specs.values():
+                if contradiction.lie_key == lie_key:
+                    linked |= set(contradiction.evidence_keys)
+            if stage in ("cracking", "broken") or (
+                stage == "nervous" and linked & already_shown
+            ):
+                confrontable_lies[lie_key] = lie.truth
+        if stage == "broken":
+            maintainable_lies = {
+                key: value for key, value in maintainable_lies.items()
+                if key not in confrontable_lies
+            }
+        contradictions_by_lie = {
+            lie_key: tuple(
+                sorted(key for key, item in contradiction_specs.items() if item.lie_key == lie_key)
+            )
+            for lie_key in own_lies
+        }
 
         memory_statements = [
             item
@@ -504,7 +557,8 @@ def prepare_interview(
             {
                 "lie_key": key,
                 "truth": truth,
-                "required_evidence_is_present": True,
+                "required_evidence_is_present": key in evidence_backed_lies,
+                "unlocked_by": "evidence" if key in evidence_backed_lies else "pressure",
                 "was_previously_claimed": key in asserted_before,
             }
             for key, truth in confrontable_lies.items()
@@ -528,6 +582,9 @@ def prepare_interview(
                 "unknown_topics_rule": "Poza wymienionymi faktami postać nie zna szczegółów; nie zgaduje.",
             },
             "presented_evidence": evidence_context,
+            "pressure_and_composure": _pressure_guidance(
+                stage, scenario, character, known_fact_statements
+            ),
             "evidence_backed_confrontations": confrontation_context,
             "known_contradictions": [
                 {
@@ -588,8 +645,12 @@ def prepare_interview(
             other_character_names=frozenset(
                 item.full_name
                 for item in scenario.characters
-                if item.key != character.key and item.full_name not in related_names
+                if item.key != character.key
+                and item.full_name not in related_names
             ),
+            contradictions_by_lie=contradictions_by_lie,
+            previous_stage=previous_stage,
+            stage=stage,
         )
 
 
@@ -835,6 +896,12 @@ def _persist_turn(
         conversation.status = "active"
         conversation.ended_at = None
 
+        exposed_contradictions = set(prepared.proposed_contradiction_keys)
+        for lie_key in response.admitted_lie_keys:
+            exposed_contradictions.update(prepared.contradictions_by_lie.get(lie_key, ()))
+        stage_changed = STAGE_ORDER.index(prepared.stage) > STAGE_ORDER.index(
+            prepared.previous_stage
+        )
         snapshot = dict(conversation.context_snapshot or {})
         snapshot.update(
             {
@@ -849,8 +916,11 @@ def _persist_turn(
                 "admitted_lie_keys": _merge_keys(
                     snapshot.get("admitted_lie_keys"), response.admitted_lie_keys
                 ),
-                "contradiction_keys": list(prepared.proposed_contradiction_keys),
+                "contradiction_keys": _merge_keys(
+                    snapshot.get("contradiction_keys"), sorted(exposed_contradictions)
+                ),
                 "state": prepared.proposed_state,
+                "stage": prepared.stage,
                 "last_emotion": response.emotion,
                 "api_request_count": _nonnegative_int(snapshot.get("api_request_count"))
                 + result.request_count,
@@ -886,9 +956,20 @@ def _persist_turn(
                     "maintained_lie_keys": response.maintained_lie_keys,
                     "admitted_lie_keys": response.admitted_lie_keys,
                     "referenced_evidence_keys": response.referenced_evidence_keys,
+                    "stage": prepared.stage,
                 },
             )
         )
+        if stage_changed:
+            session.add(
+                Message(
+                    interrogation_id=conversation.id,
+                    sequence_no=last_sequence + 3,
+                    speaker="system",
+                    content=STAGE_PROTOCOL_NOTES[prepared.stage],
+                    model_metadata={"stage": prepared.stage},
+                )
+            )
 
         memory = _get_character_memory_row(
             session, investigation.id, prepared.character_id, prepared.character_kind, lock=True
@@ -918,7 +999,9 @@ def _persist_turn(
         memory_data["admitted_lie_keys"] = _merge_keys(
             memory_data.get("admitted_lie_keys"), response.admitted_lie_keys
         )
-        memory_data["contradiction_keys"] = list(prepared.proposed_contradiction_keys)
+        memory_data["contradiction_keys"] = _merge_keys(
+            memory_data.get("contradiction_keys"), sorted(exposed_contradictions)
+        )
         statements = [
             item for item in memory_data.get("statements", []) if isinstance(item, dict)
         ]
@@ -956,7 +1039,84 @@ def _persist_turn(
         input_tokens=result.response.input_tokens,
         output_tokens=result.response.output_tokens,
         notice=result.notice,
+        stage=prepared.stage,
+        stage_changed=stage_changed,
     )
+
+
+_STAGE_GUIDANCE: dict[str, str] = {
+    "calm": (
+        "Postać jest opanowana i trzyma się swojej wersji. Przyznaje się do kłamstwa tylko "
+        "wtedy, gdy przedstawione dowody wprost mu przeczą."
+    ),
+    "nervous": (
+        "Postać jest zdenerwowana: odpowiada krócej, waha się, czasem się plącze. Jeśli "
+        "detektyw trafia w czuły punkt, może przyznać się do kłamstwa z listy "
+        "evidence_backed_confrontations, nawet bez kompletu dowodów."
+    ),
+    "cracking": (
+        "Postać zaczyna pękać pod presją: jej wersja się sypie, mówi chaotycznie i coraz "
+        "częściej wymyka się jej prawda. Na trudne pytania przyznaje się do części kłamstw "
+        "z evidence_backed_confrontations i zdradza fakty z clues_about_culprit, choć jeszcze "
+        "się broni lub umniejsza swoją rolę."
+    ),
+    "broken": (
+        "Postać jest złamana i nie ma już siły kłamać. W tej odpowiedzi przyznaje się do "
+        "kłamstw z evidence_backed_confrontations (wpisz je do admitted_lie_keys) i mówi "
+        "wprost to, co wie z clues_about_culprit. Nadal nie wymyśla niczego spoza swojej wiedzy."
+    ),
+}
+
+
+def _pressure_guidance(
+    stage: CrackStage,
+    scenario: CaseScenarioPackage,
+    character: CharacterSpec,
+    known_fact_statements: dict[str, str],
+) -> dict[str, Any]:
+    """What the character may reveal about the culprit at the current stage."""
+    guidance: dict[str, Any] = {
+        "stage": stage,
+        "rule": _STAGE_GUIDANCE[stage],
+    }
+    if stage not in ("cracking", "broken"):
+        return guidance
+    culprit_key = scenario.truth.culprit_key
+    culprit = next(item for item in scenario.characters if item.key == culprit_key)
+    culprit_evidence = {
+        item.key for item in scenario.evidence if culprit_key in item.related_character_keys
+    }
+    first_name = culprit.full_name.split()[0].casefold()
+    clues = [
+        {"key": fact.key, "statement": known_fact_statements[fact.key]}
+        for fact in scenario.facts
+        if fact.key in known_fact_statements
+        and (set(fact.evidence_keys) & culprit_evidence or first_name in fact.statement.casefold())
+    ]
+    guidance["clues_about_culprit"] = clues
+    if character.key == culprit_key:
+        guidance["self_is_culprit"] = True
+        guidance["confession_rule"] = (
+            "Ta postać jest sprawcą. "
+            + (
+                "Złamana przyznaje się do winy własnymi słowami, opierając się wyłącznie na "
+                "faktach ze swojej wiedzy i prawdach z evidence_backed_confrontations."
+                if stage == "broken"
+                else "Pękając, zaczyna się zdradzać i przyznaje drobniejsze rzeczy, ale "
+                "jeszcze nie składa pełnego przyznania."
+            )
+        )
+    elif clues:
+        guidance["culprit_name"] = culprit.full_name
+        guidance["culprit_rule"] = (
+            "Postać może nazwać osobę z culprit_name tylko w związku z faktami z clues_about_culprit."
+        )
+    else:
+        guidance["culprit_rule"] = (
+            "Postać nie wie nic, co obciąża sprawcę. Złamana mówi szczerze, że nic więcej nie wie, "
+            "i przyznaje się tylko do własnych kłamstw."
+        )
+    return guidance
 
 
 def _get_character_memory_row(

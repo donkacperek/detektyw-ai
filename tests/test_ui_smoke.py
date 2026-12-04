@@ -29,7 +29,7 @@ def test_main_window_loads_and_reports_database_connection(player):
     # The game opens on the login screen.
     assert window.windowTitle() == "AI DETEKTYW"
     assert window.screens.currentWidget() is window.login_page
-    assert window.pages.count() == 10
+    assert window.pages.count() == 11
     assert window.database_status.text().endswith("Archiwum gotowe")
 
     # A taken nickname cannot be registered again.
@@ -83,6 +83,10 @@ def test_main_window_loads_and_reports_database_connection(player):
         )
     )
     assert not hasattr(window.interrogation, "external_consent")
+    assert window.interrogation.stage_badge.text() == "Opanowany"
+    window.interrogation.tactic_buttons[3].setEnabled(True)
+    window.interrogation._use_tactic("press")
+    assert "pani" in window.interrogation.question_input.toPlainText()
     assert "Tryb online" in window.interrogation.privacy_notice.text()
     assert "do 12 ostatnich" in window.interrogation.privacy_notice.text()
 
@@ -104,6 +108,16 @@ def test_main_window_loads_and_reports_database_connection(player):
     event_loop.exec()
     assert window.pages.currentIndex() == 8
     assert window.journal.case_meta.text() == "Cisza przed północą"
+    # A fresh player has no notebook yet and is offered to create one.
+    assert window.journal.stack.currentIndex() == 0
+
+    window.case_detail.report_button.click()
+    QTimer.singleShot(400, event_loop.quit)
+    event_loop.exec()
+    assert window.pages.currentIndex() == 10
+    assert window.case_report.signature_code.text() == "Sygn. akt: AID-001"
+    assert window.case_report.culprit_group.buttons()
+    assert not window.case_report.submit_button.isEnabled()
 
     window.nav_ranking.click()
     QTimer.singleShot(500, event_loop.quit)

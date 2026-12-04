@@ -1,9 +1,10 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import (
     CheckConstraint,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -171,6 +172,7 @@ class DetectiveNote(UUIDPrimaryKey, TimestampMixin, Base):
             name="valid_note_type",
         ),
         Index("ix_detective_notes_case_created", "case_id", "created_at"),
+        UniqueConstraint("notebook_id", "entry_date", name="uq_detective_notes_notebook_date"),
     )
 
     case_id: Mapped[UUID] = mapped_column(
@@ -183,6 +185,28 @@ class DetectiveNote(UUIDPrimaryKey, TimestampMixin, Base):
     note_type: Mapped[str] = mapped_column(String(30), nullable=False, default="note")
     content: Mapped[str] = mapped_column(Text, nullable=False)
     linked_entity_ids: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
+    # A journal page: one page per calendar day in one of the player's notebooks.
+    notebook_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("journal_notebooks.id", ondelete="CASCADE"), index=True
+    )
+    entry_date: Mapped[date | None] = mapped_column(Date)
+
+
+class JournalNotebook(UUIDPrimaryKey, TimestampMixin, Base):
+    """A work notebook (calendar diary) the player keeps for one case."""
+
+    __tablename__ = "journal_notebooks"
+    __table_args__ = (
+        CheckConstraint(
+            "color IN ('black', 'oxblood', 'green', 'brown', 'navy')", name="valid_color"
+        ),
+    )
+
+    session_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("investigation_sessions.id"), nullable=False, index=True
+    )
+    title: Mapped[str] = mapped_column(String(60), nullable=False)
+    color: Mapped[str] = mapped_column(String(20), nullable=False, default="black")
 
 
 class Hypothesis(UUIDPrimaryKey, TimestampMixin, Base):

@@ -17,6 +17,7 @@ from app.database.models.investigation import (
     Hypothesis,
     InvestigationSession,
     Interrogation,
+    JournalNotebook,
     Message,
 )
 from app.database.models.profile import Achievement, DetectiveProfile, Setting, UserAchievement
@@ -35,6 +36,7 @@ __all__ = [
     "Hypothesis",
     "InvestigationSession",
     "Interrogation",
+    "JournalNotebook",
     "Location",
     "Message",
     "Setting",

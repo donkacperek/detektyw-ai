@@ -14,6 +14,10 @@ Key evidence tied with a red string on the board       15 %
 Own conclusions written down (up to 5 notes)           10 %
 =====================================================  ======
 
+Once the player files the final case report (see
+``app.services.investigations.report``) the report's score replaces this
+estimate: the case is closed and its result is final.
+
 Notes count journal entries, timeline reconstructions, notes pinned on the board
 and evidence notes. Nothing is stored: the value is always recomputed from the
 saved investigation, so it cannot drift from what the player really did.
@@ -45,6 +49,7 @@ from app.database.models import (
 )
 from app.database.session import SessionLocal
 from app.services.accounts.current import current_player
+from app.services.investigations.report import solution_score
 
 
 WEIGHTS = {
@@ -87,6 +92,7 @@ class CaseProgress:
     started: bool
     parts: tuple[ProgressPart, ...]
     last_activity_at: datetime | None
+    report_score: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -247,9 +253,14 @@ def _session_progress(
     # lower the score: the remaining weights are scaled up to 100 %.
     weight = sum(part.weight for part in parts if part.total)
     percent = round(100 * sum(part.points for part in parts) / weight) if weight else 0
+    report_score = (
+        solution_score(session, sid) if investigation.status in ("submitted", "completed") else None
+    )
+    if report_score is not None:
+        percent = report_score
     return CaseProgress(
         facts.id, facts.code, facts.title, max(0, min(100, percent)), True, parts,
-        investigation.last_activity_at,
+        investigation.last_activity_at, report_score,
     )
 
 

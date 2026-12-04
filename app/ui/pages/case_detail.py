@@ -34,6 +34,7 @@ class CaseDetailPage(QWidget):
     deduction_requested = Signal(object)
     timeline_requested = Signal(object)
     journal_requested = Signal(object)
+    report_requested = Signal(object)
 
     def __init__(self, async_runner: AsyncRunner, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -127,6 +128,12 @@ class CaseDetailPage(QWidget):
         self.deduction_button.clicked.connect(self._open_deduction)
         footer.addWidget(self.deduction_button)
         footer.addStretch(1)
+        self.report_button = QPushButton("Raport końcowy")
+        self.report_button.setObjectName("reportButton")
+        self.report_button.setToolTip("Wskaż sprawcę, dowody i przesłuchane osoby, aby zamknąć sprawę")
+        self.report_button.setEnabled(False)
+        self.report_button.clicked.connect(self._open_report)
+        footer.addWidget(self.report_button)
         self.start_button = QPushButton("Rozpocznij śledztwo")
         self.start_button.setObjectName("primaryButton")
         self.start_button.setMinimumWidth(220)
@@ -197,6 +204,10 @@ class CaseDetailPage(QWidget):
         self.deduction_button.setEnabled(True)
         self.timeline_button.setEnabled(True)
         self.journal_button.setEnabled(True)
+        self.report_button.setEnabled(case.status != "archived")
+        self.report_button.setText(
+            "Raport końcowy (złożony)" if case.status == "solved" else "Raport końcowy"
+        )
         self.start_button.setText(
             "Kontynuuj śledztwo"
             if details.active_session_id is not None
@@ -408,6 +419,10 @@ class CaseDetailPage(QWidget):
         if self.case_id is not None:
             self.journal_requested.emit(self.case_id)
 
+    def _open_report(self) -> None:
+        if self.case_id is not None:
+            self.report_requested.emit(self.case_id)
+
     def _started(self, _session_id: UUID) -> None:
         self._busy = False
         self.start_button.setEnabled(True)
@@ -434,4 +449,5 @@ class CaseDetailPage(QWidget):
         self.evidence_button.setEnabled(False)
         self.deduction_button.setEnabled(False)
         self.timeline_button.setEnabled(False)
+        self.report_button.setEnabled(False)
         self.journal_button.setEnabled(False)

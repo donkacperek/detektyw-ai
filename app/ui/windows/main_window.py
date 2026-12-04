@@ -27,6 +27,7 @@ from app.ui.pages.dashboard import DashboardPage, recent_cases_key
 from app.ui.pages.deduction_board import DeductionBoardPage
 from app.ui.pages.evidence_archive import EvidenceArchivePage
 from app.ui.pages.interrogation import InterrogationPage
+from app.ui.pages.case_report import CaseReportPage
 from app.ui.pages.journal import JournalPage
 from app.ui.pages.leaderboard import LeaderboardPage
 from app.ui.pages.login import LoginPage
@@ -208,6 +209,7 @@ class MainWindow(QMainWindow):
         self.timeline = TimelinePage(self.async_runner)
         self.journal = JournalPage(self.async_runner)
         self.leaderboard = LeaderboardPage(self.async_runner)
+        self.case_report = CaseReportPage(self.async_runner)
         self.dashboard.open_cases.connect(lambda: self._show_page(1))
         self.dashboard.open_case.connect(self._open_case)
         self.case_library.open_case.connect(self._open_case)
@@ -219,6 +221,9 @@ class MainWindow(QMainWindow):
         self.case_detail.deduction_requested.connect(self._open_deduction)
         self.case_detail.timeline_requested.connect(self._open_timeline)
         self.case_detail.journal_requested.connect(self._open_journal)
+        self.case_detail.report_requested.connect(self._open_report)
+        self.case_report.back_requested.connect(self._back_to_case)
+        self.case_report.report_filed.connect(self._refresh_pages)
         self.interrogation.back_requested.connect(lambda: self._show_page(2))
         self.interrogation.turn_saved.connect(self._refresh_pages)
         self.evidence_archive.back_requested.connect(lambda: self._show_page(2))
@@ -238,6 +243,7 @@ class MainWindow(QMainWindow):
             self.timeline,
             self.journal,
             self.leaderboard,
+            self.case_report,
         ):
             self.pages.addWidget(page)
         content_layout.addWidget(self.pages, 1)
@@ -292,7 +298,7 @@ class MainWindow(QMainWindow):
             self.nav_ranking: 9,
         }
         for button, page in button_pages.items():
-            active = index == page or (button is self.nav_detail and index in (4, 5, 6))
+            active = index == page or (button is self.nav_detail and index in (4, 5, 6, 10))
             button.setChecked(active)
             button.setProperty("active", "true" if active else "false")
             button.setIcon(
@@ -371,6 +377,16 @@ class MainWindow(QMainWindow):
         self.current_case_id = case_id
         self._show_page(8)
         self.journal.open_case(case_id)
+
+    def _open_report(self, case_id: object) -> None:
+        self.current_case_id = case_id
+        self._show_page(10)
+        self.case_report.open_case(case_id)
+
+    def _back_to_case(self) -> None:
+        self._show_page(2)
+        if self.case_detail.case_id is not None:
+            self.case_detail.show_case(self.case_detail.case_id)
 
     def _open_selected_evidence(self) -> None:
         if self.current_case_id is None:

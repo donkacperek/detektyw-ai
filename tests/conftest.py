@@ -20,6 +20,7 @@ def purge_profile(profile_id: UUID) -> None:
         Hypothesis,
         InvestigationSession,
         Interrogation,
+        JournalNotebook,
         Message,
         TimelineEvent,
         UserAchievement,
@@ -45,7 +46,7 @@ def purge_profile(profile_id: UUID) -> None:
                 session.execute(delete(Interrogation).where(Interrogation.id.in_(conversation_ids)))
             for model in (CharacterMemory, EvidenceProgress, TimelineEvent):
                 session.execute(delete(model).where(model.session_id.in_(session_ids)))
-            for model in (DetectiveNote, Hypothesis, CaseSolution):
+            for model in (DetectiveNote, Hypothesis, CaseSolution, JournalNotebook):
                 session.execute(delete(model).where(model.session_id.in_(session_ids)))
             session.execute(
                 delete(InvestigationSession).where(InvestigationSession.id.in_(session_ids))

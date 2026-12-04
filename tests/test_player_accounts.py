@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 from sqlalchemy import select
@@ -18,7 +18,7 @@ from app.services.accounts.profiles import (
     normalize_nickname,
 )
 from app.services.accounts.progress import get_case_progress, get_leaderboard
-from app.services.cases.journal import list_case_journal, save_journal_entry
+from app.services.cases.journal import create_notebook, list_notebooks, save_page
 from app.services.cases.queries import get_case_details, list_cases, start_investigation
 from app.services.cases.seed_demo_case import seed_demo_case
 from app.services.cases.timeline import add_reconstruction_event, get_case_timeline
@@ -78,7 +78,8 @@ def test_each_account_keeps_its_own_progress_and_is_ranked_by_it(player, new_pla
     session_a = start_investigation(case_id)
     save_evidence_notes(first.id, "Ślad zamka.", "analyzed")
     save_evidence_notes(second.id, "", "analyzed")
-    save_journal_entry(case_id, title="Wniosek", note_type="note", content="Ktoś kłamie.")
+    notebook_a = create_notebook(case_id, "Wnioski")
+    save_page(case_id, notebook_a, date(2026, 12, 4), "Ktoś kłamie.")
     add_reconstruction_event(
         case_id,
         title="Zamiana płyty",
@@ -103,7 +104,7 @@ def test_each_account_keeps_its_own_progress_and_is_ranked_by_it(player, new_pla
     archive = {item.id: item for item in list_case_evidence(case_id).items}
     assert archive[first.id].detective_notes == ""
     assert archive[first.id].analysis_status == first.analysis_status
-    assert all(entry.title != "Wniosek" for entry in list_case_journal(case_id).entries)
+    assert list_notebooks(case_id).notebooks == ()
     assert all(
         entry.title != "Zamiana płyty" for entry in get_case_timeline(case_id).entries
     )

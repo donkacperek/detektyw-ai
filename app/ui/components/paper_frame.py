@@ -10,10 +10,11 @@ from app.ui.images import draw_cover
 class PaperFrame(QFrame):
     """An archival sheet lit from the upper left, as if lying under a desk lamp."""
 
-    def __init__(self, parent=None, *, stamp: str | None = None) -> None:
+    def __init__(self, parent=None, *, stamp: str | None = None, stamp_at_top: bool = False) -> None:
         super().__init__(parent)
         # Rubber stamps are printed in capitals on real case papers.
         self.stamp = stamp
+        self.stamp_at_top = stamp_at_top
         self.setObjectName("evidenceSheet")
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
@@ -54,7 +55,10 @@ class PaperFrame(QFrame):
         text_width = painter.fontMetrics().horizontalAdvance(self.stamp) + 30
         box = QRectF(-text_width / 2, -20, text_width, 40)
         painter.save()
-        painter.translate(bounds.right() - text_width / 2 - 34, bounds.bottom() - 46)
+        if self.stamp_at_top:
+            painter.translate(bounds.right() - text_width / 2 - 44, bounds.top() + 70)
+        else:
+            painter.translate(bounds.right() - text_width / 2 - 34, bounds.bottom() - 46)
         painter.rotate(-7)
         ink = QColor(168, 24, 30, 150)
         painter.setPen(QPen(ink, 2.4))

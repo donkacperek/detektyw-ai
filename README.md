@@ -9,7 +9,8 @@ Lokalna aplikacja detektywistyczna dla Windows 11. Akta i postęp są przechowyw
 - Każde konto ma własny, osobny postęp w całej puli spraw: śledztwa, notatki i statusy dowodów, dziennik, rekonstrukcje w chronologii, tablicę dedukcji z czerwonymi sznurkami oraz rozmowy i pamięć postaci.
 - Przycisk „Wyloguj” w panelu bocznym wraca do ekranu logowania.
 - „Tabela wyników” (w menu i na ekranie logowania) układa graczy według procentu rozwiązania. Domyślnie to średnia ze wszystkich spraw (nierozpoczęte liczą się jako 0%), ale można też wybrać jedną sprawę.
-- Procent liczy się sam z zapisanego postępu, według kryteriów rozwiązania sprawy: 30% kluczowe dowody oznaczone jako przeanalizowane, 25% ujawnione sprzeczności (pokazanie postaci właściwych dowodów), 20% przesłuchane postacie, 15% kluczowe dowody połączone sznurkiem na tablicy, 10% własne wnioski (do 5 notatek). Szczegóły widać w panelu „Twój postęp”.
+- Procent liczy się sam z zapisanego postępu, według kryteriów rozwiązania sprawy: 30% kluczowe dowody oznaczone jako przeanalizowane, 25% ujawnione sprzeczności (pokazanie postaci właściwych dowodów albo przyznanie się postaci do kłamstwa), 20% przesłuchane postacie, 15% kluczowe dowody połączone sznurkiem na tablicy, 10% własne wnioski (do 5 stron dziennika lub notatek). Szczegóły widać w panelu „Twój postęp”.
+- Po złożeniu raportu końcowego wynikiem sprawy w rankingu staje się ocena raportu (0–100 pkt).
 - Śledztwa zapisane przed wprowadzeniem kont zostają w bazie, ale nie są przypisane do żadnego konta, więc każdy gracz zaczyna od zera.
 
 ## Widoki śledztwa
@@ -18,7 +19,8 @@ Lokalna aplikacja detektywistyczna dla Windows 11. Akta i postęp są przechowyw
 - Szczegóły sprawy, przesłuchania i archiwum dowodów z lokalnymi adnotacjami.
 - Tablica dedukcji z pozycjami, warstwami, połączeniami i własnymi notatkami zapisywanymi w sesji.
 - Chronologia dostępnych dowodów i własnych rekonstrukcji; ukryta prawda scenariusza nie trafia do tego widoku.
-- Dziennik detektywa z edytowalnymi wpisami oraz powiązaniami z dowodami.
+- Dziennik detektywa w formie notesów służbowych: gracz zakłada i usuwa własne notesy (z nazwą i kolorem okładki), a w każdym z nich wybiera dzień w kalendarzu i pisze stronę z tego dnia. Strona ma tylko datę; godzinę gracz dopisuje sam, jeśli chce. Zapis jest automatyczny, pustą stronę można „wyrwać”. Notatki sprzed tej zmiany trafiają do notesu „Notes służbowy”.
+- Raport końcowy („Raport końcowy” w aktach sprawy): protokół na papierze, w którym gracz zaznacza przesłuchane osoby, dowody powołane w sprawie i wskazuje sprawcę (opcjonalnie opisuje motyw i przebieg). Złożenie raportu zamyka sprawę. Ocena: 50 pkt za właściwego sprawcę, 30 pkt za kluczowe dowody (dowody bez związku obniżają wynik), 20 pkt za przesłuchanie kluczowych osób. Po zamknięciu protokół pokazuje pieczątkę, ocenę i ustalenia końcowe.
 
 Zdjęcia i kroje pisma są dołączone lokalnie. Ich źródła i licencje znajdują się w `app/ui/assets/CREDITS.md`.
 
@@ -29,6 +31,8 @@ Zdjęcia i kroje pisma są dołączone lokalnie. Ich źródła i licencje znajdu
 - Klucze faktów i dowodów w odpowiedzi są ograniczane do bieżącego kontekstu. Niepoprawna odpowiedź nie trafia do protokołu; aplikacja może wykonać jedną ograniczoną próbę korekty.
 - Limit zapytań i długość odpowiedzi ustawia się w panelu AI. Klucze API są przechowywane w systemowym magazynie poświadczeń Windows.
 - Symulator offline jest wyłącznie trybem testowym; nie udaje prawdziwej rozmowy z postacią.
+- Postacie pękają pod presją. Każda ma pasek „Opanowanie”, który spada po trudnych, konkretnych pytaniach (alibi, „dlaczego”, oskarżenia), po pokazaniu dowodów jej dotyczących i po ujawnieniu sprzeczności. Powtarzanie tego samego pytania tylko ją irytuje. Etapy: opanowany → nerwowy (przyzna się do kłamstwa już przy jednym pasującym dowodzie) → zaczyna pękać (może porzucić każde kłamstwo i zdradza, co wie o sprawcy) → złamany (przyznaje się do kłamstw i mówi wprost, co wie o sprawcy; sprawca składa przyznanie). Zmiana etapu pojawia się w protokole jako adnotacja.
+- Przyciski „Szybkie pytania” wstawiają gotowe pytania (alibi, szczegóły, wyjaśnienie dowodu, naciskanie, kto to zrobił) w formie dopasowanej do rozmówcy.
 
 ## Wymagania
 
